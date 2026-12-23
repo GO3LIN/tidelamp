@@ -1,65 +1,47 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { Wave } = require('../js/wave.js');
+const { Sea } = require('../js/wave.js');
 const { Sim, Bot, LEVELS } = require('../js/sim.js');
-const NONE = { steer: 0, pitch: 0, charge: false, stall: false };
+const NONE = { steer: 0, pitch: 0, charge: false, stall: false, flare: false };
 const DT = 1 / 120;
+const drive = (sim, secs, control, each) => { const end = sim.t + secs; while (sim.t < end) { sim.step(DT, control(sim)); const ev = sim.events.splice(0); if (each) each(sim, ev); } return sim; };
 
-function run(level, seed, secs, control) {
-  const sim = new Sim(level, seed), ev = [];
-  while (sim.t < secs && sim.mode !== 'over') { sim.step(DT, control(sim)); ev.push(...sim.events.splice(0)); }
-  return { sim, ev };
-}
-
-test('the lip overhangs the wall only where the wave is breaking', () => {
-  const w = new Wave(9, 0);
-  const lead = u => w.at(u, 7).z - w.at(u, 11).z;
-  assert.ok(lead(40) < 0.5, 'open face has no overhang');
-  assert.ok(lead(-5) > 6, 'tube throws the lip well past the wall');
+test('rows of waves join up without a seam', () => {
+  LEVELS.forEach(l => { const sea = new Sea(l, 5); for (sea.t = 0; sea.t < 60; sea.t += 3.7) for (let k = -3; k < 3; k++) for (let x = -900; x < 900; x += 37) {
+    const a = sea.at(k, x, 16), b = sea.at(k + 1, x, 0);
+    assert.ok(Math.abs(a.y - b.y) < 0.02 && Math.abs(a.z - b.z) < 1e-6 && Math.abs(a.m - b.m) < 1e-6, `row ${k} x ${x}`);
+  } });
 });
 
-test('the surface has no jumps along or across the wave', () => {
-  const w = new Wave(9, 1);
-  for (let u = -60; u < 120; u += 0.5) for (let s = 5; s < 15; s += 0.25) {
-    const a = w.at(u, s), b = w.at(u + 0.1, s), c = w.at(u, s + 0.02);
-    assert.ok(Math.hypot(a.y - b.y, a.z - b.z) < 0.25, `along at ${u},${s}`);
-    assert.ok(Math.hypot(a.y - c.y, a.z - c.z) < 0.6, `across at ${u},${s}`);
-  }
+test('the water is continuous along the rows and through time', () => {
+  LEVELS.forEach(l => { const sea = new Sea(l, 9); for (let k = 0; k < 6; k++) for (let x = -500; x < 500; x += 1.3) for (const s of [3, 6, 9, 12, 14.5]) {
+    sea.t = 20 + k * 5; const a = sea.at(k, x, s), b = sea.at(k, x + 0.05, s); sea.t += 1 / 120; const c = sea.at(k, x, s);
+    assert.ok(Math.hypot(a.y - b.y, a.z - b.z) < 0.15, `along ${k},${x},${s}`); assert.ok(Math.hypot(a.y - c.y, a.z - c.z) < 0.45, `time ${k},${x},${s}`);
+  } });
 });
 
-test('standing still on the board is not enough to outrun the wave', () => {
-  for (let l = 0; l < LEVELS.length; l++) {
-    const { sim } = run(l, 3, 120, () => NONE);
-    assert.equal(sim.mode, 'over', LEVELS[l].name);
-    assert.ok(sim.t > 5, `${LEVELS[l].name} gives time to react (${sim.t.toFixed(1)}s)`);
-  }
+test('peaks actually break, and tubes open', () => {
+  LEVELS.forEach(l => { const sea = new Sea(l, 2); let tubes = 0, foam = 0, n = 0; for (sea.t = 0; sea.t < 60; sea.t += 2) for (let k = 0; k < 8; k++) for (let x = 0; x < 840; x += 6) { const p = sea.local(k, x); n++; if (p.ph > 1.7 && p.ph < 2.4 && p.h > 4) tubes++; if (p.ph > 2.6) foam++; } assert.ok(tubes / n > 0.02, `${l.name} tube ${tubes / n}`); assert.ok(foam / n < 0.4, `${l.name} foam ${foam / n}`); });
 });
 
-test('a rider who works the face lasts, scores, and gets airs', () => {
-  for (let l = 0; l < LEVELS.length; l++) {
-    let secs = 0, airs = 0, embers = 0, n = 12;
-    for (let k = 1; k <= n; k++) {
-      const bot = new Bot(k), { sim } = run(l, k, 120, s => bot.input(s));
-      secs += sim.t; airs += sim.stats.airs; embers += sim.stats.embers;
-      assert.ok(Number.isFinite(sim.score) && Number.isFinite(sim.x));
-    }
-    console.log(`  ${LEVELS[l].name}: mean ${(secs / n).toFixed(1)}s, airs ${(airs / n).toFixed(1)}, embers ${(embers / n).toFixed(1)}`);
-    assert.ok(secs / n > 25, `${LEVELS[l].name} mean ride ${(secs / n).toFixed(1)}s`);
-    assert.ok(airs > 0, 'some airs landed');
-  }
+test('doing nothing never ends the ride, and still crosses waves', () => {
+  LEVELS.forEach((l, i) => { const s = drive(new Sim(i, 4), 60, () => NONE); assert.notEqual(s.mode, 'over'); assert.ok(s.stats.waves >= 4, `${l.name} crossed ${s.stats.waves}`); });
 });
 
-test('glow buys a relight, and each one costs more', () => {
-  const sim = new Sim(0, 1); sim.safe = 0; sim.glow = 60;
-  sim.fall('test'); assert.equal(sim.saved, true);
-  while (sim.mode === 'down') sim.step(DT, NONE);
-  assert.equal(sim.mode, 'ride'); assert.ok(sim.glow < 20);
-  sim.safe = 0; sim.glow = 60; sim.fall('test'); assert.equal(sim.saved, false);
-  while (sim.mode === 'down') sim.step(DT, NONE);
-  assert.equal(sim.mode, 'over');
+test('a rider goes fast, hops wave to wave and stays on top of the water', () => {
+  LEVELS.forEach((l, i) => {
+    let waves = 0, airs = 0, lit = 0, dist = 0, peak = 0, falls = 0, tall = 0, n = 6;
+    for (let q = 1; q <= n; q++) { const bot = new Bot(q), s = drive(new Sim(i, q), 90, z => bot.input(z), (z, ev) => {
+      assert.ok(Number.isFinite(z.x + z.y + z.z + z.v + z.score)); falls += ev.filter(e => e.type === 'fall').length; tall = Math.max(tall, z.y);
+      if (z.mode === 'air') assert.ok(z.y > z.sea.under(z.x, z.z).y - 1.5, 'under water in the air');
+    }); waves += s.stats.waves; airs += s.stats.airs; lit += s.stats.lit; dist += s.stats.dist; peak = Math.max(peak, s.stats.kmh); }
+    console.log(`  ${l.name}: per 90 s: ${(waves / n).toFixed(0)} waves, ${(airs / n).toFixed(0)} airs, ${(lit / n).toFixed(1)} stacks, ${(dist / n / 1000).toFixed(2)} km, ${(falls / n).toFixed(1)} falls; top ${peak.toFixed(0)} km/h, highest ${tall.toFixed(0)} m`);
+    assert.ok(waves / n > 8); assert.ok(airs / n > 5); assert.ok(lit / n > 2); assert.ok(dist / n / 90 > 18, 'fast'); assert.ok(peak > 120); assert.ok(tall < 70);
+  });
 });
 
-test('stalling in the pocket reaches the tube', () => {
-  const { ev } = run(0, 2, 40, s => ({ ...NONE, stall: s.surf.u > -4, steer: Math.max(-1, Math.min(1, (s.s - 12) * 0.8 - s.th * 1.5)) }));
-  assert.ok(ev.some(e => e.type === 'tubeIn'));
+test('the tube holds a rider who slips into it', () => {
+  LEVELS.forEach((l, i) => { let best = 0; for (let q = 0; q < 8 && best < 2; q++) { const s = new Sim(i, 40 + q); find: for (let k = -4; k < 4; k++) for (let x = -400; x < 400; x += 4) { const p = s.sea.local(k, x); if (p.ph > 1.8 && p.ph < 2.0 && p.h > 4 && p.peel) { s.k = k; s.x = x; s.s = 12.2; s.a = p.dx > 0 ? 0 : Math.PI; s.v = p.peel; s.sync(); drive(s, 6, () => NONE); best = Math.max(best, s.stats.tube); break find; } } } assert.ok(best > 2, `${l.name} ${best}`); });
 });
+
+test('a fall costs about a second and the ride goes on', () => { const s = new Sim(0, 1); s.fall('test'); drive(s, 1.3, () => NONE); assert.equal(s.mode, 'ride'); assert.ok(s.v > 10); });

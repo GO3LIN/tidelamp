@@ -75,13 +75,15 @@
         case 'ember': this.k = t - (this.kt || 0) < 1 ? Math.min((this.k || 0) + 1, 9) : 0; this.kt = t; { const f = this.note(14 + this.k); this.voice('sine', f, t, 0.004, 0.7, 0.13, this.fx); this.voice('sine', f * 2.76, t, 0.002, 0.2, 0.04, this.fx); } break;
         case 'pump': this.hiss(t, 'bandpass', 500, e.good ? 2400 : 1200, 0.28, 0.28 * e.power + 0.05, 1.2); break;
         case 'snap': this.hiss(t, 'highpass', 1500, 5200, 0.5, 0.42 * Math.min(1, e.power)); break;
-        case 'launch': this.hiss(t, 'bandpass', 700, 3400, 0.7, 0.34, 0.9); break;
-        case 'land': this.hiss(t, 'lowpass', 2600, 220, 0.6, 0.8 * Math.min(1, e.power)); { const o = this.voice('sine', 120, t, 0.004, 0.3, 0.4, this.fx); o.frequency.exponentialRampToValueAtTime(38, t + 0.2); } break;
+        case 'launch': this.hiss(t, 'bandpass', 700, 3400, 0.7, 0.06 + 0.28 * Math.min(1, e.power), 0.9); break;
+        case 'land': this.hiss(t, 'lowpass', 2600, 220, 0.6, (e.small ? 0.25 : 0.8) * Math.min(1, e.power)); if (!e.small) { const o = this.voice('sine', 120, t, 0.004, 0.3, 0.4, this.fx); o.frequency.exponentialRampToValueAtTime(38, t + 0.2); } break;
+        case 'spat': this.hiss(t, 'lowpass', 2800, 300, 0.8, 0.9); break;
         case 'tubeIn': this.voice('sine', this.note(0, -1), t, 0.5, 2.2, 0.22, this.fx); break;
         case 'tubeOut': if (e.time > 0.4) { this.hiss(t, 'bandpass', 300, 4200, 1.0, 0.5); [0, 2, 4, 7].forEach((d, i) => this.voice('triangle', this.note(d + 7), t + i * 0.07, 0.01, 1.4, 0.07, this.fx)); } break;
         case 'trick': if (e.pts > 400) [0, 4].forEach((d, i) => this.voice('triangle', this.note(d + 14), t + i * 0.09, 0.006, 0.8, 0.06, this.fx)); break;
-        case 'fall': this.hiss(t, 'lowpass', 3000, 120, 1.9, 1.1); { const o = this.voice('sawtooth', this.note(4), t, 0.02, 1.2, 0.07, this.fx, 900); o.frequency.exponentialRampToValueAtTime(this.note(-3), t + 1); } break;
-        case 'relight': [0, 2, 4, 7, 9].forEach((d, i) => this.voice('sine', this.note(d + 7), t + i * 0.06, 0.01, 1.2, 0.09, this.fx)); break;
+        case 'fall': this.hiss(t, 'lowpass', 3000, 160, 1.1, 0.9); { const o = this.voice('sawtooth', this.note(4), t, 0.02, 1.2, 0.07, this.fx, 900); o.frequency.exponentialRampToValueAtTime(this.note(-3), t + 1); } break;
+        case 'bump': this.hiss(t, 'lowpass', 1400, 160, 0.4, 0.7); break;
+        case 'lit': case 'goal': [0, 2, 4, 7, 9].forEach((d, i) => this.voice('sine', this.note(d + 7), t + i * 0.06, 0.01, 1.2, 0.09, this.fx)); break;
       }
     }
   }

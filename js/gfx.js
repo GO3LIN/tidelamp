@@ -1,7 +1,7 @@
 // WebGL2 plumbing and the frame itself.
 (function (root) {
   'use strict';
-  const { TABLE, SN, PN, GLSL: S, rng } = root.TL;
+  const { TABLE, SN, PN, LX, GLSL: S, rng } = root.TL;
 
   const V = {
     sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
@@ -76,7 +76,7 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
       this.prof = this.tex(SN, PN, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, gl.CLAMP_TO_EDGE, TABLE);
-      this.wake = [0, 1].map(() => this.target(1024, 256, gl.REPEAT));
+      this.wake = [0, 1].map(() => this.target(1024, 1024, gl.REPEAT));
       this.ocean(); this.rocks(); this.sprites(); this.box();
       this.resize();
     }
@@ -91,8 +91,9 @@
       const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = [gl.getUniformLocation(p, a.name), a.type]; }
       return { p, u };
     }
-    use(P, ...sets) {
-      const gl = this.gl; gl.useProgram(P.p); let unit = 0;
+    use(P, ...sets) { this.gl.useProgram(P.p); this.set(P, ...sets); }
+    set(P, ...sets) {
+      const gl = this.gl; let unit = 0;
       for (const set of sets) for (const k in set) {
         const u = P.u[k]; if (!u) continue; const v = set[k], l = u[0];
         switch (u[1]) {
@@ -105,7 +106,7 @@
     tex(w, h, int, fmt, type, filter, wrap, data) {
       const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, int, w, h, 0, fmt, type, data || null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap); return t;
     }
     target(w, h, wrap) {
       const gl = this.gl, t = this.tex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR, wrap || gl.CLAMP_TO_EDGE), f = gl.createFramebuffer();
@@ -125,19 +126,34 @@
       this.hdr = this.target(w, h); this.bloom = []; for (let i = 1; i <= 6; i++) this.bloom.push(this.target(Math.max(2, w >> i), Math.max(2, h >> i)));
     }
     buf(data, loc, size, usage) { const gl = this.gl, b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage || gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); return b; }
+    // One grid shape per level of detail; every row of waves is a draw of one of them.
     ocean() {
-      const gl = this.gl, xs = [], sv = [];
-      for (let i = -150; i <= 150; i++) xs.push(i * 0.5);
-      for (let d = 0.5, x = 75; x < 3400;) { d *= 1.085; x += d; xs.push(x); xs.unshift(-x); }
-      for (let i = 14; i > 0; i--) sv.push(-4 * Math.pow(i / 14, 1.6));
-      const seg = [5, 7, 9, 11, 13, 15, 16, 14, 14, 16, 16, 16, 16, 16, 24, 18];
-      seg.forEach((n, i) => { for (let k = 0; k < n; k++) sv.push(i + k / n); });
-      for (let i = 0; i <= 26; i++) sv.push(16 + 4 * Math.pow(i / 26, 1.6));
+      const seg = [4, 6, 8, 10, 12, 15, 16, 14, 14, 16, 16, 16, 16, 16, 14, 8];
+      this.lod = [this.grid(75, 0.5, 1.085, seg), this.grid(120, 1.6, 1.10, seg.map(n => Math.max(2, Math.round(n * 0.5)))), this.grid(160, 5, 1.12, seg.map(n => Math.max(1, Math.round(n * 0.25))))];
+      this.cells = new Float32Array(80);
+    }
+    grid(core, step, grow, seg) {
+      const gl = this.gl, xs = [], sv = [-0.02];
+      for (let x = -core; x <= core + 1e-6; x += step) xs.push(x);
+      for (let d = step, x = core; x < 3500;) { d *= grow; x += d; xs.push(x); xs.unshift(-x); }
+      seg.forEach((n, i) => { for (let k = 0; k < n; k++) sv.push(i + k / n); }); sv.push(16, 16.02);
       const W = xs.length, H = sv.length, v = new Float32Array(W * H * 2), ix = new Uint32Array((W - 1) * (H - 1) * 6); let o = 0;
       for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { v[o++] = xs[i]; v[o++] = sv[j]; }
       o = 0; for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i; ix[o++] = a; ix[o++] = a + 1; ix[o++] = a + W; ix[o++] = a + 1; ix[o++] = a + W + 1; ix[o++] = a + W; }
-      this.oVao = gl.createVertexArray(); gl.bindVertexArray(this.oVao); this.buf(v, 0, 2);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW); this.oN = ix.length; gl.bindVertexArray(null);
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao); this.buf(v, 0, 2);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW); gl.bindVertexArray(null);
+      return { vao, n: ix.length, step };
+    }
+    rows(sea, cam) {
+      const gl = this.gl, P = this.p.ocean, k0 = sea.rowAt(cam.pos[2]), N = 8, x = cam.pos[0], cells = this.cells;
+      const put = (m, set) => { this.set(P, set); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); };
+      // nearest first, so hidden rows cost little
+      for (let i = 0; i <= N * 2; i++) {
+        const d = i & 1 ? (i + 1) >> 1 : -(i >> 1), k = k0 + d, r = sea.row(k), m = this.lod[Math.abs(d) <= 1 ? 0 : Math.abs(d) <= 3 ? 1 : 2], j0 = Math.floor((x - r.shift) / LX) - 9;
+        for (let j = 0; j < 20; j++) cells.set(sea.peak(k, j0 + j), j * 4);
+        put(m, { uFlat: 0, uGridX: Math.round(x / m.step) * m.step, uRowZ: r.z, uShift: r.shift, uH: r.H, uLow: r.low, uL: r.L, uJ0: j0, uCells: cells });
+      }
+      for (const s of [-1, 1]) put(this.lod[2], { uFlat: s, uGridX: x, uRowZ: (k0 + s * N) * 2 * sea.B + s * sea.B });
     }
     rocks() {
       const gl = this.gl, p = [], n = [];
@@ -147,7 +163,7 @@
         p.push(0, 1, 0, B[0], 1, B[1], A[0], 1, A[1]); for (let k = 0; k < 3; k++) n.push(0, 1, 0);
       }
       this.rVao = gl.createVertexArray(); gl.bindVertexArray(this.rVao); this.buf(new Float32Array(p), 0, 3); this.buf(new Float32Array(n), 1, 3); this.rV = p.length / 3;
-      this.rData = new Float32Array(900 * 8); this.rBuf = this.inst(this.rData, [[2, 4], [3, 4]]); gl.bindVertexArray(null);
+      this.rData = new Float32Array(1500 * 8); this.rBuf = this.inst(this.rData, [[2, 4], [3, 4]]); gl.bindVertexArray(null);
     }
     inst(data, attrs) {
       const gl = this.gl, b = gl.createBuffer(), st = attrs.reduce((a, q) => a + q[1], 0) * 4; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
@@ -165,16 +181,15 @@
     clearWake() { const gl = this.gl; for (const w of this.wake) { gl.bindFramebuffer(gl.FRAMEBUFFER, w.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } }
     tri(P, dst, ...u) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); gl.viewport(0, 0, dst ? dst.w : this.w, dst ? dst.h : this.h); this.use(P, ...u); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
-    draw(f) { // f: env, cam, wave, rider, rocks n, sprites n, wake seg, post
+    draw(f) { // f: env, cam, sea, rider, rocks n, sprites n, wake seg, post
       const gl = this.gl, P = this.p, WW = 160; this.frame++;
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       if (f.wake) { const [a, b] = this.wake; this.tri(P.wake, b, { uPrev: a.t, uW: WW }, f.wake); this.wake = [b, a]; }
       const c = f.cam, asp = this.w / this.h, vp = M.mul(M.persp(c.fov, asp, 0.12, 9000), M.view(c.pos, c.r, c.u, c.f));
       const base = Object.assign({ uCam: c.pos, uNoise: this.noise, uVP: vp }, f.env);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.ms); gl.viewport(0, 0, this.w, this.h); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
-      const wv = { uProf: this.prof, uBreak: f.wave.xb, uH: f.wave.H, uL: f.wave.L, uChop: f.wave.chop };
-      this.use(P.ocean, base, wv, f.ocean, { uWake: this.wake[0].t, uWakeW: WW, uGridX: Math.round(c.pos[0] * 2) / 2 });
-      gl.bindVertexArray(this.oVao); gl.drawElements(gl.TRIANGLES, this.oN, gl.UNSIGNED_INT, 0);
+      this.use(P.ocean, base, { uProf: this.prof, uChop: f.sea.chop, uB: f.sea.B, uLX: LX, uWake: this.wake[0].t, uWakeW: WW }, f.ocean);
+      this.rows(f.sea, c);
       if (f.rocks) { this.use(P.rock, base); gl.bindVertexArray(this.rVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.rBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.rData, 0, f.rocks * 8); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.rV, f.rocks); }
       if (f.rider) {
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);

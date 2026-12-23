@@ -1,7 +1,7 @@
 // All GLSL. The wave maths mirrors js/wave.js line for line.
 (function (root) {
   'use strict';
-  const { SN, PN } = root.TL;
+  const { SN, PN, REST } = root.TL;
   const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 `;
@@ -36,27 +36,29 @@ float aurora(vec3 d){
 `;
   const WAVE = `
 uniform highp sampler2D uProf;
-uniform float uBreak,uH,uL,uChop;
-float phaseAt(float w){return .15+.85*ss(85.,12.,w)+ss(12.,-5.,w)+.5*ss(-5.,-27.,w)+.5*ss(-27.,-46.,w);}
-float heightAt(float x,float w){return uH*(1.+.07*sin(x*.021+1.3)+.04*sin(x*.053))*(1.-.35*ss(110.,320.,w))*(1.-.3*ss(-50.,-140.,w));}
-vec3 prof(float ph,float s){
+uniform float uB,uRowZ,uLX,uShift,uH,uLow,uL,uChop,uJ0,uFlat; uniform vec4 uCells[20];
+float phaseAt(float w){return ${REST}+${1 - REST}*ss(85.,12.,w)+ss(12.,-5.,w)+.5*ss(-5.,-27.,w)+.5*ss(-27.,-46.,w);}
+void local(float x,out float ph,out float h,out float w,out float gate){
+  float j=floor((x-uShift)/uLX); vec4 c=uCells[clamp(int(j-uJ0),0,19)];
+  float dx=x-((j+.5)*uLX+uShift), q=min(abs(dx)/(uLX*.5),1.);
+  w=(sqrt(dx*dx+144.)-12.-c.x)/uL; gate=c.z*(1.-ss(.72,1.,q));
+  ph=${REST}+(phaseAt(w)-${REST})*gate; h=uLow+(uH-uLow)*c.y*(1.-ss(.35,1.,q));
+}
+vec4 prof(float ph,float s){
   float a=clamp(ph/3.,0.,1.)*${PN - 1}.,b=clamp(s/16.,0.,1.)*${SN - 1}.;
   ivec2 i=ivec2(min(int(b),${SN - 2}),min(int(a),${PN - 2}));
   float f=a-float(i.y),g=b-float(i.x);
-  return mix(mix(texelFetch(uProf,i,0).xyz,texelFetch(uProf,i+ivec2(1,0),0).xyz,g),
-             mix(texelFetch(uProf,i+ivec2(0,1),0).xyz,texelFetch(uProf,i+ivec2(1,1),0).xyz,g),f);
+  return mix(mix(texelFetch(uProf,i,0),texelFetch(uProf,i+ivec2(1,0),0),g),
+             mix(texelFetch(uProf,i+ivec2(0,1),0),texelFetch(uProf,i+ivec2(1,1),0),g),f);
 }
-float ext(float e){return e*15.+e*e*e*e*12.;}
-vec4 wavePos(float x,float s){ // xyz + arc length up the face
-  float w=(x-uBreak)/uL, h=heightAt(x,w);
-  vec3 p=prof(phaseAt(w),s)*h;
-  float e=ext(max(s-16.,0.))-ext(max(-s,0.));
-  float z=p.x+e, y=p.y, t=uTime;
-  float far=1.-ss(60.,400.,abs(x-uCam.x)+abs(e));
-  y+=far*uChop*(.10*sin(.55*x+1.1*t)+.07*sin(.9*z-.35*x+1.7*t)+.04*sin(1.7*x+1.3*z+2.3*t));
-  float open=ss(2.4,6.,abs(z)/uH)*(1.-ss(300.,1400.,abs(e)));
-  y+=open*uH*.055*(sin(.052*z+.013*x+.35*t)+.6*sin(.031*z-.027*x+.27*t+1.));
-  return vec4(x,y,z,p.z-e);
+vec4 wavePos(float x,float s,float ph,float h){ // xyz + distance along the water
+  s=clamp(s,0.,16.); vec4 p=prof(ph,s);
+  float z=s<1.?mix(-uB,-4.*h,s):s>15.?mix(2.9*h,uB,s-15.):p.x*h;
+  float q=s>15.?-z:mix(-z,(p.z-p.w)*h,ss(1.,5.,s));
+  float zz=z+uRowZ,t=uTime,far=1.-ss(90.,420.,length(vec2(x,zz)-uCam.xz));
+  float y=p.y*h+far*uChop*(.10*sin(.55*x+1.1*t)+.07*sin(.9*zz-.35*x+1.7*t)+.04*sin(1.7*x+1.3*zz+2.3*t));
+  y+=(ss(4.,1.,s)+ss(13.5,15.5,s))*.38*(sin(.052*zz+.013*x+.35*t)+.6*sin(.031*zz-.027*x+.27*t+1.));
+  return vec4(x,y,zz,q-uRowZ);
 }
 `;
 
@@ -104,32 +106,36 @@ void main(){
 }`;
 
   const OCEAN_VS = HEAD + COMMON + WAVE + `
-layout(location=0) in vec2 aP; // x offset from the grid origin, s
+layout(location=0) in vec2 aP; // x offset from the grid origin, s (just outside 0..16 = skirt)
 uniform mat4 uVP; uniform float uGridX;
-out vec3 vP; out vec3 vN; out vec3 vT; out vec4 vM;
+out vec3 vP; out vec3 vN; out vec3 vT; out vec4 vM; out vec2 vE;
 void main(){
-  float x=aP.x+uGridX, s=aP.y, e=.07, ex=max(.25,abs(aP.x)*.01);
-  vec4 p=wavePos(x,s);
-  vec3 a=wavePos(x,s-e).xyz,b=wavePos(x,s+e).xyz,c=wavePos(x-ex,s).xyz,d=wavePos(x+ex,s).xyz;
+  float x=aP.x+uGridX, s=aP.y;
+  if(uFlat!=0.){ // open water beyond the last row
+    float z=uRowZ+uFlat*(clamp(s,0.,16.)*clamp(s,0.,16.)/256.*4500.); vP=vec3(x,0.,z); vN=vec3(0,1,0); vT=vec3(0,0,-1); vM=vec4(s<8.?2.:15.9,-z,.15,85.); vE=vec2(0.,1.);
+    gl_Position=uVP*vec4(vP,1.); return; }
+  float e=.07, ex=max(.25,abs(aP.x)*.01), ph,h,w,g,ph2,h2,w2,g2;
+  local(x,ph,h,w,g); vec4 p=wavePos(x,s,ph,h);
+  vec3 a=wavePos(x,s-e,ph,h).xyz,b=wavePos(x,s+e,ph,h).xyz;
+  local(x-ex,ph2,h2,w2,g2); vec3 c=wavePos(x-ex,s,ph2,h2).xyz; local(x+ex,ph2,h2,w2,g2); vec3 d=wavePos(x+ex,s,ph2,h2).xyz;
   vec3 T=normalize(b-a), X=normalize(d-c);
-  vN=normalize(cross(T,X)); vT=-T; vP=p.xyz;
-  float w=(x-uBreak)/uL;
-  vM=vec4(s,p.w,phaseAt(w),w);
-  gl_Position=uVP*vec4(p.xyz,1.);
+  vN=normalize(cross(T,X)); vT=-T; vP=p.xyz; vM=vec4(clamp(s,0.,16.),p.w,ph,w); vE=vec2(g,h);
+  if(s<0.||s>16.) vP.y-=1.5;
+  gl_Position=uVP*vec4(vP,1.);
 }`;
 
   const OCEAN_FS = HEAD + COMMON + `
-in vec3 vP; in vec3 vN; in vec3 vT; in vec4 vM; out vec4 o;
-uniform sampler2D uWake; uniform vec3 uRider, uLampPos; uniform float uH, uL, uWakeW, uFoamBright;
+in vec3 vP; in vec3 vN; in vec3 vT; in vec4 vM; in vec2 vE; out vec4 o;
+uniform sampler2D uWake; uniform vec3 uRider, uLampPos; uniform vec2 uWakeC; uniform float uWakeW, uFoamBright, uDrift, uFlare;
 float hgt(vec2 p){return texture(uNoise,p*.041).r*.62+texture(uNoise,p*vec2(.15,.11)+.3).b*.24+texture(uNoise,p*.43+.7).r*.09;}
 void main(){
   vec3 V=uCam-vP; float dist=length(V); V/=dist;
   float s=vM.x, ph=vM.z, w=vM.w;
   vec3 N=normalize(vN); if(dot(N,V)<0.&&dist<60.) N=-N;
   vec3 Tq=normalize(vT), Tx=normalize(cross(Tq,N));
-  float flow=uTime*2.6;
+  float flow=uDrift, tall=ss(1.5,6.,vE.y);
   vec2 m=vec2(vP.x,vM.y-flow);
-  float face=ss(5.5,8.,s)*ss(15.4,13.,s)*ss(.35,1.,ph);
+  float face=ss(5.5,8.,s)*ss(15.4,13.,s)*ss(.35,1.,ph)*tall;
 
   // ripples, drawn out into long lines where the water climbs
   vec2 mr=mix(m,m*vec2(1.25,.55),face);
@@ -137,11 +143,12 @@ void main(){
   float gx=(hgt(mr+vec2(e,0.))-h0)/e, gy=(hgt(mr+vec2(0.,e))-h0)/e;
   float amp=1.7*uFoamBright/(1.+dist*.018)*mix(1.,.55,face);
   vec4 wk=vec4(0.);
-  if(s>5.&&s<16.&&abs(vP.x-uRider.x)<uWakeW*.5){
-    vec2 wuv=vec2(vP.x/uWakeW,(s-5.)/11.); wk=texture(uWake,wuv);
-    vec2 px=vec2(1./1024.,1./256.);
+  vec2 wd=abs(m-uWakeC)/(uWakeW*.5); float wm=max(wd.x,wd.y);
+  if(wm<1.){
+    vec2 wuv=m/uWakeW; wk=texture(uWake,wuv)*ss(1.,.8,wm);
+    vec2 px=vec2(1./1024.);
     gx+=(texture(uWake,wuv+vec2(px.x,0.)).r-texture(uWake,wuv-vec2(px.x,0.)).r)*1.1;
-    gy-=(texture(uWake,wuv+vec2(0.,px.y)).r-texture(uWake,wuv-vec2(0.,px.y)).r)*1.1;
+    gy+=(texture(uWake,wuv+vec2(0.,px.y)).r-texture(uWake,wuv-vec2(0.,px.y)).r)*1.1;
   }
   vec3 n=normalize(N-(Tx*gx+Tq*gy)*amp*.55);
 
@@ -151,7 +158,7 @@ void main(){
   float F=broken*ss(16.6,14.6,s)*ss(1.6,4.5,s)*.98;
   F=max(F,ss(1.02,1.7,ph)*exp(-pow((s-7.4)/1.25,2.))*.86);              // the lip itself
   F=max(F,ss(1.85,2.1,ph)*exp(-pow((s-14.6)/.55,2.))*.9);               // where it lands
-  F=max(F,ss(-14.,-60.,w)*ss(13.6,14.6,s)*ss(20.,15.4,s)*.72);          // the field it leaves
+  F=max(F,vE.x*ss(-10.,-50.,w)*(ss(13.6,14.6,s)*ss(16.,14.9,s)*.72+ss(4.8,3.6,s)*ss(.2,2.4,s)*.55));          // the field it leaves
   F=max(F,face*ss(.9,1.8,ph)*.30);
   F=max(F,ss(.62,.86,big)*.22*(1.-face));
   F=max(F,wk.r);
@@ -166,12 +173,12 @@ void main(){
   vec3 refl=skyBase(R)+uGlow*aurora(R)*.22;
   // Inside the tube the sky is mostly hidden by the roof
   float roof=ss(1.6,2.,ph)*ss(9.,10.,s)*ss(14.2,13.4,s); refl*=1.-.72*roof;
-  float thin=ss(12.6,7.6,s)*ss(1.6,5.2,s)*ss(.3,1.1,ph);
+  float thin=ss(12.6,7.6,s)*ss(1.6,5.2,s)*ss(.2,1.,ph)*tall;
   float backlit=pow(max(dot(-V,uMoon),0.),2.);
   float up=.5+.5*n.y;
   vec3 body=uDeep*(.55+.7*up)
-    +uScat*thin*(.13+.72*backlit)
-    +uScat*(.05+.10*face*ss(14.,9.,s))
+    +uScat*thin*(.20+.85*backlit)
+    +uScat*(.05+.20*face*ss(14.6,8.5,s))
     +uScat*roof*.16*ss(13.,9.5,s);
   vec3 H=normalize(V+uMoon); float nh=max(dot(n,H),0.);
   float spec=pow(nh,700.)*5.+pow(nh,90.)*.16; spec*=1.-.85*roof;
@@ -191,44 +198,35 @@ void main(){
 
   // lantern
   vec3 lp=uLampPos-vP; float ld=length(lp); lp/=ld;
-  float ll=uLampI/(1.+ld*ld*.11);
+  float ll=uLampI*(1.+uFlare*1.5)/(1.+ld*ld*(.11-.05*uFlare));
   col+=uLamp*ll*((.10+.35*max(dot(n,lp),0.))*(.35+foam)+pow(max(dot(n,normalize(V+lp)),0.),60.)*1.2);
   float rd=length((vP-uRider)*vec3(.8,1.,1.)); col*=1.-.38*exp(-rd*rd*1.1);
 
-  float fog=1.-exp(-dist*dist*.0000016-dist*.00055);
+  float fog=1.-exp(-dist*dist*.0000012-dist*.00060);
   vec3 fd=normalize(vec3(-V.x,.012,-V.z));
   col=mix(col,skyBase(fd),fog);
   o=vec4(col,1.);
 }`;
 
-  // Feedback texture in (x, s): foam and glow left by the board, carried up the face.
+  // Feedback texture pinned to the water itself: foam and glow left by the board. Wraps both ways.
   const WAKE_FS = HEAD + `
 in vec2 vUv; out vec4 o; uniform sampler2D uPrev;
-uniform float uDt,uW,uMetres,uPower,uGlowP; uniform vec4 uSeg; uniform vec2 uSize;
+uniform float uDt,uW,uPower,uGlowP; uniform vec4 uSeg;
 void main(){
-  float s=vUv.y*11.+5.;
-  vec4 p=texture(uPrev,vUv+vec2(0.,uDt*.62/11.));
-  p.r*=exp(-uDt*.55); p.g*=exp(-uDt*.85); if(s>15.6) p*=.9;
-  vec2 a=uSeg.xy,b=uSeg.zw; float x=vUv.x*uW;
-  x+=round((b.x-x)/uW)*uW;
-  vec2 q=vec2(x,s*uMetres), A=vec2(a.x,a.y*uMetres), B=vec2(b.x,b.y*uMetres), d=B-A;
-  float t=clamp(dot(q-A,d)/max(dot(d,d),1e-5),0.,1.), r=length(q-A-d*t);
-  p.r=max(p.r,exp(-r*r*3.2)*uPower); p.g=max(p.g,exp(-r*r*1.1)*uGlowP);
-  if(x>b.x+uW*.42) p*=.6;
+  vec4 p=texture(uPrev,vUv); p.r*=exp(-uDt*.75); p.g*=exp(-uDt*.95);
+  vec2 a=uSeg.xy,b=uSeg.zw,q=vUv*uW; q+=round((b-q)/uW)*uW;
+  vec2 d=b-a; float t=clamp(dot(q-a,d)/max(dot(d,d),1e-5),0.,1.), r=length(q-a-d*t);
+  p.r=max(p.r,exp(-r*r*2.6)*uPower); p.g=max(p.g,exp(-r*r*.9)*uGlowP);
+  vec2 e=abs(q-b)/uW; if(max(e.x,e.y)>.43) p*=.6;
   o=p;
 }`;
 
   const ROCK_VS = HEAD + COMMON + `
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
-layout(location=2) in vec4 iA; layout(location=3) in vec4 iB; // pos+radius, up(yz)+height+kind
+layout(location=2) in vec4 iA; layout(location=3) in vec4 iB;
 uniform mat4 uVP; out vec3 vP; out vec3 vN; out float vH; flat out float vK;
-void main(){
-  vec3 p=aP*vec3(iA.w,iB.z,iA.w), n=aN; vK=iB.w; vH=aP.y;
-  if(iB.w>.5){ // buoy: tapered, bobbing, tilted with the water
-    float r=mix(1.,.28,ss(.0,1.,aP.y)); p.xz*=r;
-    vec3 U=normalize(vec3(.18*sin(uTime*1.7+iA.x),iB.x,iB.y)), F=normalize(cross(U,vec3(0,0,1))), R=cross(F,U);
-    p=F*p.x+U*p.y+R*p.z; n=F*n.x+U*(n.y+.35)+R*n.z;
-  }
+void main(){ // iB: height, lit
+  vec3 p=aP*vec3(iA.w,iB.x,iA.w), n=aN; vK=iB.y; vH=aP.y*iB.x;
   vP=p+iA.xyz; vN=n; gl_Position=uVP*vec4(vP,1.);
 }`;
   const ROCK_FS = HEAD + COMMON + `
@@ -239,7 +237,7 @@ void main(){
   vec3 base=mix(uZen,uMid,.35)*(.35+.5*g);
   vec3 c=base*(.5+.5*n.y)+uMoonCol*max(dot(n,uMoon),0.)*.16*(.5+g)+uMoonCol*pow(1.-max(dot(n,V),0.),3.)*.12*max(dot(-V,uMoon),0.);
   c+=uGlow*exp(-max(vP.y,0.)*.55)*.30*(.4+g);
-  if(vK>.5){ float band=step(.5,fract(vH*2.5)); c=mix(vec3(.02,.02,.035),uLamp*.20,band)*(.5+max(dot(n,uMoon),0.)); c+=vec3(1.,.12,.06)*ss(.7,1.,vH)*.5; }
+  c+=uLamp*vK*(.05+.5*max(n.y,0.))*ss(0.,40.,vH)*(.4+g);
   float fog=1.-exp(-dist*dist*.0000016-dist*.0011);
   o=vec4(mix(c,skyBase(normalize(vec3(-V.x,.02,-V.z))),fog),1.);
 }`;
