@@ -1,0 +1,123 @@
+// The wave: one folded sheet of water, described once and used twice.
+// A cross-section is a curve through 17 control points (far back -> crest -> lip tip ->
+// ceiling -> wall -> trough -> far front). "phase" says how broken it is:
+//   0 swell, 1 steep, 1.5 pitching, 2 tube, 2.5 lip landed, 3 foam heap.
+// The table built here feeds both the physics (JS) and the vertex shader (float texture).
+(function (root) {
+  'use strict';
+
+  const KEYS = [0, 1, 1.5, 2, 2.5, 3];
+  const swellZ = [-7, -4.2, -2.7, -1.7, -1.0, -0.65, -0.4, -0.2, -0.05, 0.1, 0.28, 0.5, 0.8, 1.2, 1.9, 3.6, 8];
+  const back = [[-7, 0], [-4, 0.06], [-2.4, 0.30], [-1.3, 0.66]];
+  const CP = [
+    swellZ.map(z => [z, 0.52 * Math.exp(-Math.pow((z + 0.1) / (z < -0.1 ? 1.5 : 0.95), 2))]),
+    [...back, [-0.65, 0.90], [-0.28, 0.985], [-0.06, 1.0], [0.05, 0.97], [0.09, 0.92], [0.12, 0.84], [0.16, 0.73],
+      [0.23, 0.57], [0.36, 0.37], [0.62, 0.17], [1.15, 0.03], [2.9, 0], [8, 0]],
+    [...back, [-0.62, 0.90], [-0.12, 1.01], [0.28, 1.0], [0.56, 0.86], [0.50, 0.82], [0.36, 0.87], [0.14, 0.83],
+      [0.04, 0.64], [0.10, 0.38], [0.36, 0.14], [1.0, 0.01], [2.85, 0], [8, 0]],
+    [...back, [-0.60, 0.88], [0.05, 1.02], [0.72, 0.88], [1.15, 0.36], [1.07, 0.32], [0.80, 0.66], [0.34, 0.84],
+      [-0.02, 0.64], [-0.05, 0.36], [0.22, 0.10], [0.85, -0.01], [2.8, 0], [8, 0]],
+    [...back, [-0.60, 0.84], [0.05, 0.97], [0.75, 0.84], [1.28, 0.03], [1.16, -0.02], [0.92, 0.50], [0.42, 0.74],
+      [0.06, 0.58], [0.02, 0.33], [0.26, 0.09], [0.80, -0.03], [2.8, 0], [8, 0]],
+    [[-7, 0], [-4, 0.05], [-2.4, 0.24], [-1.4, 0.48], [-0.70, 0.60], [-0.10, 0.66], [0.70, 0.58], [1.70, 0.22],
+      [1.65, 0.12], [1.2, 0.33], [0.6, 0.40], [0.25, 0.32], [0.20, 0.18], [0.40, 0.04], [1.0, -0.05], [2.9, 0], [8, 0]],
+  ];
+
+  const SEG = 16, PER = 24, SN = SEG * PER + 1, PN = 61;
+
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+  // smoothstep that also accepts a > b
+  const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+  function crom(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
+  }
+
+  function buildTable() {
+    const raw = new Float64Array(PN * SN * 2);
+    for (let p = 0; p < PN; p++) {
+      const ph = p / (PN - 1) * 3;
+      let k = 0; while (k < KEYS.length - 2 && ph > KEYS[k + 1]) k++;
+      const f = (ph - KEYS[k]) / (KEYS[k + 1] - KEYS[k]);
+      const c = CP[k].map((a, i) => [lerp(a[0], CP[k + 1][i][0], f), lerp(a[1], CP[k + 1][i][1], f)]);
+      for (let i = 0; i < SN; i++) {
+        const g = Math.min(Math.floor(i / PER), SEG - 1), t = i / PER - g;
+        const a = c[Math.max(g - 1, 0)], b = c[g], d = c[g + 1], e = c[Math.min(g + 2, SEG)];
+        raw[(p * SN + i) * 2] = crom(a[0], b[0], d[0], e[0], t);
+        raw[(p * SN + i) * 2 + 1] = crom(a[1], b[1], d[1], e[1], t);
+      }
+    }
+    // Blur across phase so the key shapes melt into each other without creases.
+    const out = new Float32Array(PN * SN * 4), K = [1, 2, 3, 2, 1];
+    for (let p = 0; p < PN; p++) {
+      let arc = 0;
+      for (let i = 0; i < SN; i++) {
+        let z = 0, y = 0;
+        for (let j = -2; j <= 2; j++) {
+          const o = (clamp(p + j, 0, PN - 1) * SN + i) * 2;
+          z += raw[o] * K[j + 2]; y += raw[o + 1] * K[j + 2];
+        }
+        const o = (p * SN + i) * 4;
+        out[o] = z / 9; out[o + 1] = y / 9;
+        if (i) arc += Math.hypot(out[o] - out[o - 4], out[o + 1] - out[o - 3]);
+        out[o + 2] = arc;
+      }
+      // arc length measured upward from the trough (control point 14)
+      const zero = out[(p * SN + 14 * PER) * 4 + 2];
+      for (let i = 0; i < SN; i++) { const o = (p * SN + i) * 4 + 2; out[o] = zero - out[o]; }
+    }
+    return out;
+  }
+
+  const TABLE = buildTable();
+
+  class Wave {
+    constructor(H, chop) {
+      this.H = H; this.L = H / 9; this.chop = chop;
+      this.xb = 0;   // where the lip is throwing right now
+      this.t = 0;
+    }
+    phase(u) {
+      const w = u / this.L;
+      return 0.15 + 0.85 * ss(85, 12, w) + ss(12, -5, w) + 0.5 * ss(-5, -27, w) + 0.5 * ss(-27, -46, w);
+    }
+    height(x, u) {
+      const w = u / this.L;
+      return this.H * (1 + 0.07 * Math.sin(x * 0.021 + 1.3) + 0.04 * Math.sin(x * 0.053))
+        * (1 - 0.35 * ss(110, 320, w)) * (1 - 0.3 * ss(-50, -140, w));
+    }
+    raw(ph, s) {
+      const a = clamp(ph / 3, 0, 1) * (PN - 1), b = clamp(s / SEG, 0, 1) * (SN - 1);
+      const p = Math.min(a | 0, PN - 2), i = Math.min(b | 0, SN - 2), f = a - p, g = b - i;
+      const o = (p * SN + i) * 4, q = o + SN * 4;
+      const m = n => lerp(lerp(TABLE[o + n], TABLE[o + 4 + n], g), lerp(TABLE[q + n], TABLE[q + 4 + n], g), f);
+      return [m(0), m(1), m(2)];
+    }
+    chopAt(x, z) {
+      const t = this.t;
+      return this.chop * (0.10 * Math.sin(0.55 * x + 1.1 * t) + 0.07 * Math.sin(0.9 * z - 0.35 * x + 1.7 * t)
+        + 0.04 * Math.sin(1.7 * x + 1.3 * z + 2.3 * t));
+    }
+    // Everything the rider needs to know about the water at (x, s).
+    at(x, s) {
+      const u = x - this.xb, ph = this.phase(u), h = this.height(x, u), e = 0.06;
+      const c = this.raw(ph, s), a = this.raw(ph, s - e), b = this.raw(ph, s + e);
+      let tz = (b[0] - a[0]) * h, ty = (b[1] - a[1]) * h;
+      const len = Math.hypot(tz, ty) || 1e-6; tz /= len; ty /= len;
+      const z = c[0] * h;
+      return {
+        u, ph, h, z, y: c[1] * h + this.chopAt(x, z),
+        tz, ty,                    // unit tangent, pointing down the face
+        nz: -ty, ny: tz,           // unit normal, out of the water
+        steep: -ty,                // sine of the incline when climbing
+        metres: len / (2 * e),     // metres per unit of s
+      };
+    }
+  }
+
+  const api = { Wave, TABLE, SN, PN, SEG, PER, ss, lerp, clamp };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.TL = Object.assign(root.TL || {}, api);
+})(typeof window !== 'undefined' ? window : globalThis);
