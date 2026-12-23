@@ -19,7 +19,10 @@ body[data-state=menu] #menu,body[data-state=over] #over,body.paused #paused,body
 #menu{flex-direction:column;justify-content:space-between;background:linear-gradient(90deg,rgba(5,7,22,.72),rgba(5,7,22,.30) 38%,transparent 62%)}
 #mark{width:min(560px,82vw);height:auto;display:block;overflow:visible}
 #mark path{fill:none;stroke:var(--ink);stroke-width:7;stroke-linecap:square;stroke-linejoin:miter}
-#mark .flame{fill:var(--glow);stroke:none;filter:drop-shadow(0 0 10px var(--glow));transform-origin:88px 14px;animation:flame 2.4s ease-in-out infinite}
+#mark path:not(.flame){stroke-dasharray:1;animation:draw 1.1s cubic-bezier(.6,0,.2,1) both}
+#mark .flame{fill:var(--glow);stroke:none;filter:drop-shadow(0 0 10px var(--glow));transform-origin:88px 26px;animation:catch .7s 1s cubic-bezier(.2,1.6,.4,1) backwards,flame 2.4s 1.7s ease-in-out infinite}
+@keyframes draw{from{stroke-dashoffset:1;opacity:0}15%{opacity:1}to{stroke-dashoffset:0}}
+@keyframes catch{from{transform:scale(0);opacity:0}}
 @keyframes flame{0%,100%{transform:scale(1,1)}40%{transform:scale(.9,1.12)}70%{transform:scale(1.05,.94)}}
 .tag{margin-top:18px;font-size:clamp(16px,1.5vw,20px);max-width:25em}
 #levels{width:min(480px,100%)}
@@ -37,28 +40,34 @@ body[data-state=menu] #menu,body[data-state=over] #over,body.paused #paused,body
 .marks li:before{content:"";position:absolute;left:2px;top:.6em;width:7px;height:7px;border:1.5px solid currentColor;transform:rotate(45deg)}
 .marks li.on:before{background:var(--glow);border-color:var(--glow)}
 .marks em{font-style:normal;color:var(--glow);font-weight:700}
-.keys{display:grid;grid-template-columns:auto auto;gap:3px 14px;font-size:15px}.keys b{font-weight:700}
+.keys{display:grid;grid-template-columns:auto auto;gap:7px 14px;font-size:15px;align-items:center}
+kbd{display:inline-block;font:inherit;font-size:.86em;font-weight:700;line-height:1;min-width:1.9em;text-align:center;padding:.32em .5em .36em;margin-right:.25em;border:1.5px solid currentColor;border-bottom-width:3px;border-radius:5px;background:rgba(5,7,22,.35);text-shadow:none}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
 .link{white-space:nowrap;font-size:15px;padding:8px 0;border-bottom:1.5px solid transparent}.link:hover{border-color:currentColor}
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 1px 10px rgba(5,6,20,.7)}
 body[data-state=ride] #hud{opacity:1}body.paused #hud{opacity:.25}
 #hud>*{position:absolute}
+#hud:before{content:"";position:absolute;inset:0;background:radial-gradient(44vmax 26vmax at 0 100%,rgba(5,7,22,.62),transparent),radial-gradient(34vmax 20vmax at 100% 100%,rgba(5,7,22,.55),transparent),radial-gradient(46vmax 24vmax at 0 0,rgba(5,7,22,.5),transparent),radial-gradient(22vmax 14vmax at 100% 0,rgba(5,7,22,.45),transparent)}
 .pts{left:var(--pad);top:calc(var(--pad)*.7);display:flex;align-items:baseline;gap:14px;font-variant-numeric:tabular-nums}
 #score{font-size:clamp(34px,4.6vw,60px);font-weight:600;line-height:1;letter-spacing:-.025em}
-#mult{font-size:clamp(22px,2.4vw,32px);font-weight:700;color:var(--glow)}
+#mult{position:relative;font-size:clamp(22px,2.4vw,32px);font-weight:700;color:var(--glow);transition:opacity .3s}
+#mult:after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:3px;border-radius:2px;background:currentColor;transform:scaleX(var(--left,0));transform-origin:left}
+#mult.up{animation:up .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes up{from{transform:scale(1.55)}}
 .spd{right:var(--pad);bottom:calc(var(--pad)*.7);font-variant-numeric:tabular-nums;font-size:15px}
 #kmh{font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.02em;margin-right:6px}
-#gauge{left:var(--pad);bottom:calc(var(--pad)*.7);width:34px;height:128px;border:2px solid var(--ink);border-radius:4px 4px 10px 10px;overflow:hidden;background:rgba(5,7,22,.4)}
-#glowfill{position:absolute;inset:0;transform-origin:bottom;background:linear-gradient(#fff2cf,#ffb04a 45%,#d9661f);}
-#gauge.hot{box-shadow:0 0 26px #ffb04a}
-.lit{left:calc(var(--pad) + 50px);bottom:calc(var(--pad)*.7);font-size:15px}.lit b{font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.02em;margin-right:6px;font-variant-numeric:tabular-nums}
+#gauge{left:var(--pad);bottom:calc(var(--pad)*.7);width:62px;height:132px;overflow:visible;transform-origin:50% 0;filter:drop-shadow(0 1px 8px rgba(5,6,20,.6))}
+#gauge .frame{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}#gauge .thin{stroke-width:1.4;opacity:.55}#gauge .cap{fill:var(--ink)}#gauge .glass{fill:rgba(5,7,22,.5)}
+#glowfill{transform-box:fill-box;transform-origin:bottom}
+#gauge .halo{fill:url(#haloG);opacity:0;transition:opacity .35s}#gauge.hot .halo{opacity:1}
+.lit{left:calc(var(--pad) + 80px);bottom:calc(var(--pad)*.7);font-size:15px}.lit b{font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.02em;margin-right:6px;font-variant-numeric:tabular-nums}
 #seek{left:0;top:0;transition:opacity .3s;font-size:15px;font-variant-numeric:tabular-nums}#seek span{position:absolute;white-space:nowrap;transform:translate(-50%,14px)}#seek:before{content:"";position:absolute;width:12px;height:12px;margin:-8px;border:2px solid var(--glow);transform:rotate(45deg);box-shadow:0 0 12px var(--glow)}
 #toasts{left:var(--pad);top:calc(var(--pad)*.7 + clamp(48px,6vw,78px));display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .toast{display:flex;gap:12px;align-items:baseline;font-size:clamp(19px,2vw,26px);animation:toast 1.9s both}
 .toast b{font-weight:600}.toast i{font-style:normal;color:var(--glow);font-weight:700;font-variant-numeric:tabular-nums}
 .toast.big{font-size:clamp(26px,3.4vw,44px)}.toast.bad b{color:#ff8a74}.toast.lamp b{color:#ffc46b}.toast.goal b{color:var(--glow)}.toast.goal b:before{content:"Goal: "}
 @keyframes toast{0%{opacity:0;transform:translateY(16px)}12%,70%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-12px)}}
-#hint{left:50%;bottom:calc(var(--pad)*.7);transform:translateX(-50%);width:min(44vw,34em);text-align:center;font-size:clamp(16px,1.6vw,20px)}
+#hint{padding:16px 48px;background:radial-gradient(closest-side,rgba(5,7,22,.62),rgba(5,7,22,.34) 62%,transparent);left:50%;top:calc(var(--pad)*.7 - 10px);transform:translateX(-50%);width:min(54vw,42em);text-align:center;font-size:clamp(17px,1.6vw,21px);opacity:0;transition:opacity .45s;text-shadow:0 0 4px rgba(5,6,20,.85),0 1px 18px rgba(5,6,20,.9)}#hint.on{opacity:1}
 #pauseBtn{right:var(--pad);top:calc(var(--pad)*.7);pointer-events:auto;font-size:15px;padding:6px 0}
 #stick{left:-46px;top:-46px;width:92px;height:92px;border:2px solid rgba(255,255,255,.45);border-radius:50%;opacity:0;display:grid;place-items:center}#stick.on{opacity:1}#stick span{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.6)}
 #over,#paused,#fail{flex-direction:column;justify-content:center;gap:24px;background:linear-gradient(90deg,rgba(5,7,22,.84),rgba(5,7,22,.5) 46%,rgba(5,7,22,.12))}
@@ -66,9 +75,9 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
 #final{font-size:clamp(58px,10vw,132px);font-weight:600;line-height:.92;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 #sum{display:flex;gap:14px 38px;flex-wrap:wrap}#sum b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}#sum span{font-size:15px}
 .row{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
-@media (max-height:640px){#mark{width:min(300px,50vw)}.keys,.tag{display:none}#levels button{padding-top:7px;padding-bottom:7px}#gauge{height:84px}}
-@media (max-width:640px){#hint{bottom:auto;top:19%;width:84vw}#mark{width:62vw}.top{gap:12px}#menu{background:linear-gradient(rgba(5,7,22,.55),rgba(5,7,22,.45) 70%,rgba(5,7,22,.7))}.keys{display:none}.foot{gap:18px 28px}}
-@media (prefers-reduced-motion:reduce){#mark .flame{animation:none}.toast{animation-name:fade}@keyframes fade{0%,100%{opacity:0}10%,80%{opacity:1}}}
+@media (max-height:640px){#mark{width:min(300px,50vw)}.keys,.tag{display:none}#levels button{padding-top:7px;padding-bottom:7px}#gauge{width:42px;height:90px}.lit{left:calc(var(--pad) + 56px)}}
+@media (max-width:640px){#hint{top:19%;width:84vw}#mark{width:62vw}.top{gap:12px}#menu{background:linear-gradient(rgba(5,7,22,.55),rgba(5,7,22,.45) 70%,rgba(5,7,22,.7))}.keys{display:none}.foot{gap:18px 28px}}
+@media (prefers-reduced-motion:reduce){#mark .flame,#mark path:not(.flame),#mult.up{animation:none}.toast{animation-name:fade}@keyframes fade{0%,100%{opacity:0}10%,80%{opacity:1}}}
 </style>
 </head>
 <body data-state="menu">
@@ -79,7 +88,12 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   <button id="pauseBtn" type="button">Pause</button>
   <div id="toasts" aria-live="polite"></div>
   <div id="hint"></div>
-  <div id="gauge"><div id="glowfill"></div></div>
+  <svg id="gauge" viewBox="0 0 62 132" aria-hidden="true">
+    <defs><linearGradient id="oilG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2cf"/><stop offset=".4" stop-color="#ffb84f"/><stop offset="1" stop-color="#d9661f"/></linearGradient><radialGradient id="haloG"><stop offset="0" stop-color="#ffb04a" stop-opacity=".75"/><stop offset="1" stop-color="#ffb04a" stop-opacity="0"/></radialGradient></defs>
+    <ellipse class="halo" cx="31" cy="78" rx="62" ry="78"/>
+    <path class="glass" d="M13 44H49L53 116H9Z"/><clipPath id="glassC"><path d="M13 44H49L53 116H9Z"/></clipPath><g clip-path="url(#glassC)"><rect id="glowfill" x="8" y="44" width="46" height="72" fill="url(#oilG)"/></g>
+    <path class="frame" d="M13 44H49L53 116H9Z"/><path class="frame thin" d="M31 44V116"/><path class="frame" d="M31 14V9A5 5 0 1 1 36 4"/><path class="cap" d="M31 14L54 41V45H8V41ZM6 115H56V121H52V127H10V121H6Z"/>
+  </svg>
   <div class="lit"><b id="litN">0</b>stacks lit</div>
   <div id="seek"><span id="seekD"></span></div>
   <div class="spd"><span id="kmh">0</span>km/h</div>
@@ -90,9 +104,9 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   <div class="top">
     <div>
       <h1 aria-label="Tidelamp"><svg id="mark" viewBox="-4 -14 604 104" aria-hidden="true">
-        <path d="M4 14H60M32 14V84"/><path d="M88 36V84"/><path class="flame" d="M88 -6C97 8 100 14 97 21C95 27 81 27 79 21C76 14 81 9 88 -6Z"/>
-        <path d="M118 14V84H136C164 84 174 68 174 49S164 14 136 14Z"/><path d="M244 14H202V84H244M202 49H236"/><path d="M270 14V84H310"/>
-        <path d="M328 84L357 14L386 84M340 62H374"/><path d="M412 84V14L445 62L478 14V84"/><path d="M508 84V14H538C566 14 566 54 538 54H508"/>
+        <path pathLength="1" d="M4 14H60M32 14V84"/><path pathLength="1" d="M88 36V84"/><path class="flame" d="M88 -6C97 8 100 14 97 21C95 27 81 27 79 21C76 14 81 9 88 -6Z"/>
+        <path pathLength="1" d="M118 14V84H136C164 84 174 68 174 49S164 14 136 14Z"/><path pathLength="1" d="M244 14H202V84H244M202 49H236"/><path pathLength="1" d="M270 14V84H310"/>
+        <path pathLength="1" d="M328 84L357 14L386 84M340 62H374"/><path pathLength="1" d="M412 84V14L445 62L478 14V84"/><path pathLength="1" d="M508 84V14H538C566 14 566 54 538 54H508"/>
       </svg></h1>
       <p class="tag">The moon has pulled the sea up by its roots. Cross it wave by wave, and light the dark stacks.</p>
     </div>
@@ -102,7 +116,7 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   <div class="foot">
     <button id="go" class="go" type="button">Ride</button>
     <ul id="marks" class="marks"></ul>
-    <div class="keys"><b>← →</b><span>steer, spin in the air</span><b>Space</b><span>crouch, let go to jump</span><b>↑</b><span>burn the lamp for speed</span><b>↓</b><span>slow down</span></div>
+    <div class="keys"><b><kbd>←</kbd><kbd>→</kbd></b><span>steer, spin in the air</span><b><kbd>Space</kbd></b><span>crouch, let go to jump</span><b><kbd>↑</kbd></b><span>burn the lamp for speed</span><b><kbd>↓</kbd></b><span>slow down</span></div>
   </div>
 </main>
 
@@ -124,11 +138,11 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   <p id="failWhy"></p><p>Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.</p>
 </section>
 
-<script src="js/wave.js?v=2"></script>
-<script src="js/sim.js?v=2"></script>
-<script src="js/shaders.js?v=2"></script>
-<script src="js/gfx.js?v=2"></script>
-<script src="js/audio.js?v=2"></script>
-<script src="js/main.js?v=2"></script>
+<script src="js/wave.js?v=3"></script>
+<script src="js/sim.js?v=3"></script>
+<script src="js/shaders.js?v=3"></script>
+<script src="js/gfx.js?v=3"></script>
+<script src="js/audio.js?v=3"></script>
+<script src="js/main.js?v=3"></script>
 </body>
 </html>

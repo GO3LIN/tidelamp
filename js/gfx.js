@@ -59,6 +59,54 @@
     return out;
   }
 
+  // Ripples as slopes, not heights: a tileable sum of sines differentiated exactly, so there is
+  // no stair-stepping and the mipmaps stay honest. RG broad and directional, BA fine and even.
+  function ripplePixels(N) {
+    const r = rng(77), out = new Float32Array(N * N * 4), T = Math.PI * 2 / N;
+    const layer = (n, lo, hi, dir, pw, ch) => {
+      const gx = new Float32Array(N * N), gy = new Float32Array(N * N), sx = new Float32Array(N), cx = new Float32Array(N);
+      for (let w = 0; w < n; w++) {
+        const k = lo + (hi - lo) * Math.pow(r(), 1.6), a = dir ? Math.PI / 2 + (r() + r() - 1) * 1.15 : r() * 6.2832, kx = Math.round(Math.cos(a) * k), ky = Math.round(Math.sin(a) * k), m = Math.hypot(kx, ky); if (!m) continue;
+        const amp = Math.pow(m, -pw), p = r() * 6.2832; for (let x = 0; x < N; x++) { sx[x] = Math.sin(kx * x * T + p); cx[x] = Math.cos(kx * x * T + p); }
+        for (let y = 0, i = 0; y < N; y++) { const s = Math.sin(ky * y * T), c = Math.cos(ky * y * T); for (let x = 0; x < N; x++, i++) { const v = (cx[x] * c - sx[x] * s) * amp; gx[i] += v * kx; gy[i] += v * ky; } }
+      }
+      let e = 0; for (let i = 0; i < gx.length; i++) e += gx[i] * gx[i] + gy[i] * gy[i]; e = 1 / Math.sqrt(e / gx.length); for (let i = 0; i < gx.length; i++) { out[i * 4 + ch] = gx[i] * e; out[i * 4 + ch + 1] = gy[i] * e; }
+    };
+    layer(44, 2, 17, true, 1.55, 0); layer(60, 4, 34, false, 1.35, 2); return out;
+  }
+  // Foam: R billowing height, G bubble lace, BA the height's slope.
+  function foamPixels(N) {
+    const r = rng(4242), h = new Float32Array(N * N), lace = new Float32Array(N * N), out = new Uint8Array(N * N * 4);
+    for (const [n, w, l] of [[6, .42, 0], [14, .27, .2], [33, .19, .45], [74, .12, .35]]) {
+      const p = new Float32Array(n * n * 2); for (let i = 0; i < p.length; i++) p[i] = r();
+      for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+        const u = x / N * n, v = y / N * n, xi = u | 0, yi = v | 0; let a = 9, b = 9;
+        for (let q = -1; q <= 1; q++) for (let j = -1; j <= 1; j++) { const o = ((yi + q + n) % n * n + (xi + j + n) % n) * 2, dx = xi + j + p[o] - u, dy = yi + q + p[o + 1] - v, d = dx * dx + dy * dy; if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+        h[i] += w * Math.max(0, 1 - a * 1.25); lace[i] += l * (1 - Math.min(1, (Math.sqrt(b) - Math.sqrt(a)) * 1.9));
+      }
+    }
+    let lo = 9, hi = -9; for (const v of h) { if (v < lo) lo = v; if (v > hi) hi = v; } for (let i = 0; i < h.length; i++) h[i] = (h[i] - lo) / (hi - lo);
+    const enc = v => Math.max(0, Math.min(255, 127.5 + v * 127.5 * N / 60));
+    for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) { const X = (x + 1) % N, Xm = (x + N - 1) % N, Y = (y + 1) % N, Ym = (y + N - 1) % N; out[i * 4] = h[i] * 255; out[i * 4 + 1] = lace[i] * 255; out[i * 4 + 2] = enc(h[y * N + X] - h[y * N + Xm]); out[i * 4 + 3] = enc(h[Y * N + x] - h[Ym * N + x]); }
+    return out;
+  }
+  // The moon's face: soft dark seas, rimmed craters, two with rays.
+  function moonPixels(N) {
+    const r = rng(1969), out = new Uint8Array(N * N * 4), seas = [], pits = [];
+    for (let i = 0; i < 15; i++) seas.push([.2 + r() * .55, .22 + r() * .6, .05 + r() * .12, .3 + r() * .45]);
+    for (let i = 0; i < 95; i++) pits.push([r(), r(), .006 + .034 * Math.pow(r(), 3.2), .5 + r() * .5]); const rays = [[.42, .80, .30], [.70, .36, .17]];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N, v = y / N; let s = 0, c = 0; const wx = u + .02 * Math.sin(v * 31 + u * 9) + .011 * Math.sin(v * 71), wy = v + .02 * Math.sin(u * 27 - v * 11) + .011 * Math.sin(u * 83);
+      for (const q of seas) { const d = Math.hypot((wx - q[0]) * 1.1, wy - q[1]) / q[2]; if (d < 1.6) s = Math.max(s, q[3] * (1 - Math.min(1, Math.max(0, (d - .75) / .75)))); }
+      for (const q of pits) { const dx = u - q[0], dy = v - q[1], d = Math.hypot(dx, dy) / q[2]; if (d < 1.5) c += q[3] * (d < 1 ? -.13 * (1 - d * d) + .10 * (dx - dy) / q[2] : .15 * Math.pow(1 - (d - 1) * 2, 2)); }
+      for (const q of rays) { const dx = u - q[0], dy = v - q[1], d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); if (d < q[2]) c += .17 * (1 - d / q[2]) * (.35 + .65 * Math.pow(Math.abs(Math.sin(a * 6.5 + Math.sin(a * 3) * 1.4)), 5)); }
+      const o = (y * N + x) * 4, g = .82 - s * .50 + c + (r() - .5) * .03; out[o] = out[o + 1] = out[o + 2] = Math.max(0, Math.min(255, g * 255)); out[o + 3] = 255;
+    }
+    return out;
+  }
+
+  const NPART = 16384, FP = 16; // GPU particle ring
+
   class Gfx {
     constructor(canvas) {
       const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -68,13 +116,12 @@
       const q = S.QUAD_VS;
       this.p = {
         sky: this.prog(q, S.SKY_FS), ocean: this.prog(S.OCEAN_VS, S.OCEAN_FS), wake: this.prog(q, S.WAKE_FS), rock: this.prog(S.ROCK_VS, S.ROCK_FS),
-        rider: this.prog(S.RIDER_VS, S.RIDER_FS), sprite: this.prog(S.SPRITE_VS, S.SPRITE_FS), down: this.prog(q, S.DOWN_FS), up: this.prog(q, S.UP_FS), post: this.prog(q, S.POST_FS),
+        rider: this.prog(S.RIDER_VS, S.RIDER_FS), sprite: this.prog(S.SPRITE_VS, S.SPRITE_FS), dust: this.prog(S.DUST_VS, S.DUST_FS), rays: this.prog(q, S.RAYS_FS), down: this.prog(q, S.DOWN_FS), up: this.prog(q, S.UP_FS), post: this.prog(q, S.POST_FS),
       };
       this.empty = gl.createVertexArray();
-      this.noise = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.noise);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, noisePixels(512)); gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      const an = gl.getExtension('EXT_texture_filter_anisotropic');
+      const mip = (int, type, N, data) => { const t = this.tex(N, N, int, gl.RGBA, type, gl.LINEAR, gl.REPEAT, data); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t; };
+      this.noise = mip(gl.RGBA8, gl.UNSIGNED_BYTE, 512, noisePixels(512)); this.detail = mip(gl.RGBA16F, gl.FLOAT, 512, ripplePixels(512)); this.foam = mip(gl.RGBA8, gl.UNSIGNED_BYTE, 512, foamPixels(512)); this.moon = mip(gl.RGBA8, gl.UNSIGNED_BYTE, 512, moonPixels(512));
       this.prof = this.tex(SN, PN, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, gl.CLAMP_TO_EDGE, TABLE);
       this.wake = [0, 1].map(() => this.target(1024, 1024, gl.REPEAT));
       this.ocean(); this.rocks(); this.sprites(); this.box();
@@ -97,7 +144,7 @@
       for (const set of sets) for (const k in set) {
         const u = P.u[k]; if (!u) continue; const v = set[k], l = u[0];
         switch (u[1]) {
-          case gl.FLOAT: gl.uniform1f(l, v); break; case gl.FLOAT_VEC2: gl.uniform2fv(l, v); break; case gl.FLOAT_VEC3: gl.uniform3fv(l, v); break;
+          case gl.FLOAT: if (typeof v === 'number') gl.uniform1f(l, v); else gl.uniform1fv(l, v); break; case gl.FLOAT_VEC2: gl.uniform2fv(l, v); break; case gl.FLOAT_VEC3: gl.uniform3fv(l, v); break;
           case gl.FLOAT_VEC4: gl.uniform4fv(l, v); break; case gl.FLOAT_MAT3: gl.uniformMatrix3fv(l, false, v); break; case gl.FLOAT_MAT4: gl.uniformMatrix4fv(l, false, v); break;
           case gl.SAMPLER_2D: gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(l, unit++); break;
         }
@@ -118,12 +165,15 @@
       const gl = this.gl, d = Math.min(window.devicePixelRatio || 1, this.maxDpr) * this.scale;
       const w = Math.max(320, Math.round(this.canvas.clientWidth * d)), h = Math.max(180, Math.round(this.canvas.clientHeight * d));
       if (w === this.w && h === this.h) return; this.w = this.canvas.width = w; this.h = this.canvas.height = h;
-      if (this.ms) { gl.deleteFramebuffer(this.ms); gl.deleteRenderbuffer(this.rc); gl.deleteRenderbuffer(this.rd); this.drop(this.hdr); this.bloom.forEach(b => this.drop(b)); }
+      if (this.ms) { gl.deleteFramebuffer(this.ms); gl.deleteRenderbuffer(this.rc); gl.deleteRenderbuffer(this.rd); gl.deleteFramebuffer(this.rf); gl.deleteTexture(this.dt); this.drop(this.rays); this.drop(this.hdr); this.bloom.forEach(b => this.drop(b)); }
       const n = Math.min(4, gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)[0] || 0);
       this.ms = gl.createFramebuffer(); this.rc = gl.createRenderbuffer(); this.rd = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.ms);
       gl.bindRenderbuffer(gl.RENDERBUFFER, this.rc); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.rc);
       gl.bindRenderbuffer(gl.RENDERBUFFER, this.rd); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.rd);
-      this.hdr = this.target(w, h); this.bloom = []; for (let i = 1; i <= 6; i++) this.bloom.push(this.target(Math.max(2, w >> i), Math.max(2, h >> i)));
+      this.hdr = this.target(w, h); this.rays = this.target(Math.max(2, w >> 2), Math.max(2, h >> 2));
+      this.dt = this.tex(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST, gl.CLAMP_TO_EDGE);
+      this.rf = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.rf); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.hdr.t, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.dt, 0);
+      this.bloom = []; for (let i = 1; i <= 6; i++) this.bloom.push(this.target(Math.max(2, w >> i), Math.max(2, h >> i)));
     }
     buf(data, loc, size, usage) { const gl = this.gl, b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage || gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); return b; }
     // One grid shape per level of detail; every row of waves is a draw of one of them.
@@ -157,21 +207,33 @@
     }
     rocks() {
       const gl = this.gl, p = [], n = [];
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 6; i++) { // position + how close to a vertical edge (-1..1)
         const a = i * Math.PI / 3, b = a + Math.PI / 3, m = a + Math.PI / 6, A = [Math.cos(a), Math.sin(a)], B = [Math.cos(b), Math.sin(b)];
-        p.push(A[0], 0, A[1], A[0], 1, A[1], B[0], 1, B[1], A[0], 0, A[1], B[0], 1, B[1], B[0], 0, B[1]); for (let k = 0; k < 6; k++) n.push(Math.cos(m), 0, Math.sin(m));
-        p.push(0, 1, 0, B[0], 1, B[1], A[0], 1, A[1]); for (let k = 0; k < 3; k++) n.push(0, 1, 0);
+        p.push(A[0], 0, A[1], -1, A[0], 1, A[1], -1, B[0], 1, B[1], 1, A[0], 0, A[1], -1, B[0], 1, B[1], 1, B[0], 0, B[1], 1); for (let k = 0; k < 6; k++) n.push(Math.cos(m), 0, Math.sin(m));
+        p.push(0, 1, 0, 0, B[0], 1, B[1], 1, A[0], 1, A[1], 1); for (let k = 0; k < 3; k++) n.push(0, 1, 0);
       }
-      this.rVao = gl.createVertexArray(); gl.bindVertexArray(this.rVao); this.buf(new Float32Array(p), 0, 3); this.buf(new Float32Array(n), 1, 3); this.rV = p.length / 3;
-      this.rData = new Float32Array(1500 * 8); this.rBuf = this.inst(this.rData, [[2, 4], [3, 4]]); gl.bindVertexArray(null);
+      this.rVao = gl.createVertexArray(); gl.bindVertexArray(this.rVao); this.buf(new Float32Array(p), 0, 4); this.buf(new Float32Array(n), 1, 3); this.rV = p.length / 4;
+      this.rData = new Float32Array(5200 * 8); this.rBuf = this.inst(this.rData, [[2, 4], [3, 4]]); gl.bindVertexArray(null);
     }
     inst(data, attrs) {
       const gl = this.gl, b = gl.createBuffer(), st = attrs.reduce((a, q) => a + q[1], 0) * 4; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
       let o = 0; for (const [l, n] of attrs) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, st, o); gl.vertexAttribDivisor(l, 1); o += n * 4; } return b;
     }
+    // Two buffers, one layout: a ring the GPU flies on its own, and a small one placed by hand each frame.
     sprites() {
-      const gl = this.gl; this.sVao = gl.createVertexArray(); gl.bindVertexArray(this.sVao); this.buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 0, 2);
-      this.sData = new Float32Array(5200 * 12); this.sBuf = this.inst(this.sData, [[1, 4], [2, 4], [3, 4]]); gl.bindVertexArray(null);
+      const gl = this.gl, quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), at = [[1, 4], [2, 4], [3, 4], [4, 4]];
+      const make = data => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); this.buf(quad, 0, 2); const buf = this.inst(data, at); gl.bindVertexArray(null); return { vao, buf, data }; };
+      this.ring = make(new Float32Array(NPART * FP)); this.hand = make(new Float32Array(900 * FP)); this.head = 0; this.fresh = 0;
+      this.dVao = gl.createVertexArray(); gl.bindVertexArray(this.dVao); this.buf(quad, 0, 2); gl.bindVertexArray(null); this.clearParticles();
+    }
+    clearParticles() { const d = this.ring.data; d.fill(0); for (let i = 0; i < NPART; i++) { d[i * FP + 3] = -1e4; d[i * FP + 7] = 1; } this.head = 0; this.fresh = NPART; }
+    emit(x, y, z, t, vx, vy, vz, life, size, grow, type, c, a) {
+      const d = this.ring.data, o = this.head * FP; d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = t; d[o + 4] = vx; d[o + 5] = vy; d[o + 6] = vz; d[o + 7] = life; d[o + 8] = size; d[o + 9] = grow; d[o + 10] = type; d[o + 11] = Math.random() * 7; d[o + 12] = c[0]; d[o + 13] = c[1]; d[o + 14] = c[2]; d[o + 15] = a;
+      this.head = (this.head + 1) % NPART; if (this.fresh < NPART) this.fresh++;
+    }
+    upload() { // only what was born since the last frame
+      if (!this.fresh) return; const gl = this.gl, d = this.ring.data, n = this.fresh, a = (this.head - n + NPART) % NPART; gl.bindBuffer(gl.ARRAY_BUFFER, this.ring.buf);
+      const put = (i, c) => { if (c > 0) gl.bufferSubData(gl.ARRAY_BUFFER, i * FP * 4, d, i * FP, c * FP); }; if (n >= NPART) put(0, NPART); else if (a + n <= NPART) put(a, n); else { put(a, NPART - a); put(0, a + n - NPART); } this.fresh = 0;
     }
     box() {
       const gl = this.gl, v = [], F = [[0, 1, 2], [1, 2, 0], [2, 0, 1]];
@@ -188,27 +250,31 @@
       const c = f.cam, asp = this.w / this.h, vp = M.mul(M.persp(c.fov, asp, 0.12, 9000), M.view(c.pos, c.r, c.u, c.f));
       const base = Object.assign({ uCam: c.pos, uNoise: this.noise, uVP: vp }, f.env);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.ms); gl.viewport(0, 0, this.w, this.h); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.use(P.ocean, base, { uProf: this.prof, uChop: f.sea.chop, uB: f.sea.B, uLX: LX, uWake: this.wake[0].t, uWakeW: WW }, f.ocean);
-      this.rows(f.sea, c);
+      this.use(P.ocean, base, { uProf: this.prof, uDetail: this.detail, uFoam: this.foam, uChop: f.sea.chop, uB: f.sea.B, uLX: LX, uWake: this.wake[0].t, uWakeW: WW }, f.ocean);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); this.rows(f.sea, c); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       if (f.rocks) { this.use(P.rock, base); gl.bindVertexArray(this.rVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.rBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.rData, 0, f.rocks * 8); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.rV, f.rocks); }
       if (f.rider) {
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-        this.use(P.rider, base, f.rider, { uPix: 2 * Math.tan(c.fov / 2) / this.h * 1.2 }); gl.bindVertexArray(this.bVao); gl.drawArrays(gl.TRIANGLES, 0, 36);
+        this.use(P.rider, base, f.rider, { uFlare: f.ocean.uFlare, uPix: 2 * Math.tan(c.fov / 2) / this.h * 1.2 }); gl.bindVertexArray(this.bVao); gl.drawArrays(gl.TRIANGLES, 0, 36);
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.CULL_FACE);
       }
-      this.use(P.sky, base, { uInvVP: M.inv(vp) }); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (f.sprites) {
-        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-        this.use(P.sprite, base, { uRight: c.r, uUp: c.u }); gl.bindVertexArray(this.sVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.sBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.sData, 0, f.sprites * 12);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.sprites); gl.disable(gl.BLEND); gl.depthMask(true);
-      }
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.hdr.f); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-      gl.disable(gl.DEPTH_TEST); let src = this.hdr; const B = this.bloom;
+      this.use(P.sky, base, { uInvVP: M.inv(vp), uMoonTex: this.moon }); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // resolve, then draw everything see-through against the finished depth so it melts into surfaces
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.rf); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+      const mz = V.dot(f.env.uMoon, c.f), k = 1 / Math.tan(c.fov / 2), mx = V.dot(f.env.uMoon, c.r) * k / asp / Math.max(mz, .05), my = V.dot(f.env.uMoon, c.u) * k / Math.max(mz, .05), ray = mz > .1 ? Math.max(0, 1 - Math.max(Math.abs(mx), Math.abs(my)) / 1.7) : 0;
+      if (ray > 0) this.tri(P.rays, this.rays, { uTex: this.hdr.t, uDepth: this.dt, uAt: [mx * .5 + .5, my * .5 + .5], uAspect: asp });
+      this.upload(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdr.f); gl.viewport(0, 0, this.w, this.h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const air = { uRight: c.r, uUp: c.u, uCamV: c.v, uDepth: this.dt, uNow: f.env.uTime };
+      this.use(P.sprite, base, air); gl.bindVertexArray(this.ring.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, NPART);
+      if (f.sprites) { gl.bindBuffer(gl.ARRAY_BUFFER, this.hand.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.hand.data, 0, f.sprites * FP); gl.bindVertexArray(this.hand.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.sprites); }
+      this.use(P.dust, base, air, { uDust: f.dust }); gl.bindVertexArray(this.dVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 900); gl.disable(gl.BLEND);
+      gl.depthMask(true); let src = this.hdr; const B = this.bloom;
       B.forEach((b, i) => { this.tri(P.down, b, { uTex: src.t, uPx: [1 / src.w, 1 / src.h], uFirst: i ? 0 : 1 }); src = b; });
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       for (let i = B.length - 1; i > 0; i--) this.tri(P.up, B[i - 1], { uTex: B[i].t, uPx: [1 / B[i].w, 1 / B[i].h], uK: 0.72 });
       gl.disable(gl.BLEND);
-      this.tri(P.post, null, { uTex: this.hdr.t, uBloom: B[0].t, uNoise: this.noise, uAspect: asp, uTime: f.env.uTime }, f.post);
+      this.tri(P.post, null, { uTex: this.hdr.t, uBloom: B[0].t, uRays: this.rays.t, uRay: ray * .42, uPx: [1 / this.w, 1 / this.h], uSharp: 1.1 - this.scale * .55, uMoonCol: f.env.uMoonCol, uNoise: this.noise, uAspect: asp, uTime: f.env.uTime }, f.post);
     }
   }
   Object.assign(root.TL, { Gfx, V, M });

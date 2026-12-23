@@ -192,8 +192,13 @@
       const S = this.seed, out = [];
       for (let i = cx - REACH; i <= cx + REACH; i++) for (let j = cz - REACH; j <= cz + REACH; j++) {
         if (hash(i, j, S + 31) > this.level.stacks || (i === 0 && j === 0)) continue;
-        const r = rng((hash(i, j, S + 32) * 1e9) | 0), x = (i + 0.2 + 0.6 * r()) * CELL, zw = (j + 0.2 + 0.6 * r()) * CELL, n = 4 + (r() * 8 | 0), h = 16 + 44 * r() * r(), cols = []; let R = 0, top = null;
-        for (let c = 0; c < n; c++) { const rad = 2.6 + 2 * r(), an = c * 2.4, d = Math.sqrt(c) * 5.2, hh = h * (1 - c / n * 0.75) * (0.8 + 0.25 * r()) + 3; cols.push([Math.cos(an) * d, Math.sin(an) * d, rad + 1, hh]); R = Math.max(R, d + rad); if (!top || hh > top[3]) top = cols[c]; }
+        const r = rng((hash(i, j, S + 32) * 1e9) | 0), x = (i + 0.2 + 0.6 * r()) * CELL, zw = (j + 0.2 + 0.6 * r()) * CELL, h = 18 + 44 * r() * r(), cols = [], rings = r() < 0.4 ? 3 : 2, rad = 1.9 + 1.1 * r(), lx = r() - 0.5, lz = r() - 0.5; let R = 0;
+        // columns packed edge to edge, tallest in the middle, falling away to one side
+        for (let u = -rings; u <= rings; u++) for (let v = Math.max(-rings, -u - rings); v <= Math.min(rings, -u + rings); v++) {
+          const cx = rad * 1.5 * u, cz = rad * 1.732 * (v + u / 2), d = Math.hypot(cx, cz), q = d / (rad * 1.732 * rings), hh = d < 0.1 ? h : h * clamp(1 - Math.pow(q, 1.3) * 0.72 + (cx * lx + cz * lz) / (rad * rings) * 0.30, 0.08, 0.94) * (0.74 + 0.34 * r());
+          if (q > 0.8 && r() < 0.28) continue; cols.push([cx, cz, rad * 0.985, hh]); R = Math.max(R, d + rad);
+        }
+        const top = [0, 0, rad, h];
         const id = i + ',' + j; out.push({ id, x, zw, r: R, h: top[3], top, cols, lit: this.lit.has(id) });
       }
       this.stacks = out;

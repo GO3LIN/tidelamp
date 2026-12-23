@@ -24,8 +24,8 @@ test('peaks actually break, and tubes open', () => {
   LEVELS.forEach(l => { const sea = new Sea(l, 2); let tubes = 0, foam = 0, n = 0; for (sea.t = 0; sea.t < 60; sea.t += 2) for (let k = 0; k < 8; k++) for (let x = 0; x < 840; x += 6) { const p = sea.local(k, x); n++; if (p.ph > 1.7 && p.ph < 2.4 && p.h > 4) tubes++; if (p.ph > 2.6) foam++; } assert.ok(tubes / n > 0.02, `${l.name} tube ${tubes / n}`); assert.ok(foam / n < 0.4, `${l.name} foam ${foam / n}`); });
 });
 
-test('doing nothing never ends the ride, and still crosses waves', () => {
-  LEVELS.forEach((l, i) => { const s = drive(new Sim(i, 4), 60, () => NONE); assert.notEqual(s.mode, 'over'); assert.ok(s.stats.waves >= 4, `${l.name} crossed ${s.stats.waves}`); });
+test('doing nothing never ends the ride or gets stuck, and still crosses waves', () => {
+  LEVELS.forEach((l, i) => { let waves = 0, n = 10; for (let q = 0; q < n; q++) { const s = drive(new Sim(i, 4 + q), 60, () => NONE); assert.equal(s.mode === 'over', false); assert.ok(s.stats.dist > 700, `${l.name} sea ${q} moved ${s.stats.dist.toFixed(0)} m`); waves += s.stats.waves; } assert.ok(waves / n >= 4, `${l.name} crossed ${waves / n}`); });
 });
 
 test('a rider goes fast, hops wave to wave and stays on top of the water', () => {

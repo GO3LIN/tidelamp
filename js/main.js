@@ -9,8 +9,8 @@
   const lin = h => [1, 3, 5].map(i => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 2.2));
   const LOOKS = [
     { zen: '#080d30', mid: '#2b3a80', hor: '#d97f78', moonCol: '#fff0d8', deep: '#051d38', scat: '#1fb39c', glow: '#5dffd0', lamp: '#ffb04a', size: 0.105, moon: [0.86, 0.20, -0.36], sat: 1.06, shadow: '#070b1c', css: ['#ffd9a8', '#5dffd0'] },
-    { zen: '#07091f', mid: '#34256b', hor: '#a764b4', moonCol: '#e6e4ff', deep: '#10123c', scat: '#6a4fe0', glow: '#ffb45e', lamp: '#ffa23c', size: 0.085, moon: [0.90, 0.27, -0.20], sat: 1.05, shadow: '#0a0718', css: ['#e6dcff', '#ffb45e'] },
-    { zen: '#09040f', mid: '#3a1030', hor: '#c9503a', moonCol: '#ffa070', deep: '#120a22', scat: '#8e2350', glow: '#ff8a5e', lamp: '#ffd27a', size: 0.17, moon: [0.88, 0.23, -0.30], sat: 0.98, shadow: '#10050d', css: ['#ffdccb', '#ffd676'] },
+    { zen: '#07091f', mid: '#34256b', hor: '#a764b4', moonCol: '#e6e4ff', deep: '#12174a', scat: '#7a62f2', glow: '#ffb45e', lamp: '#ffa23c', size: 0.085, moon: [0.90, 0.27, -0.20], sat: 1.05, shadow: '#0a0718', css: ['#e6dcff', '#ffb45e'] },
+    { zen: '#09040f', mid: '#3a1030', hor: '#c9503a', moonCol: '#ffa070', deep: '#1a0b26', scat: '#b02c5c', glow: '#ff8a5e', lamp: '#ffd27a', size: 0.17, moon: [0.88, 0.23, -0.30], sat: 0.98, shadow: '#10050d', css: ['#ffdccb', '#ffd676'] },
   ].map(l => ({ ...l, moonDir: V.norm(l.moon), c: Object.fromEntries(['zen', 'mid', 'hor', 'moonCol', 'deep', 'scat', 'glow', 'lamp', 'shadow'].map(k => [k, lin(l[k])])) }));
 
   let gfx; try { gfx = new Gfx($('view')); } catch (e) { $('fail').hidden = false; $('failWhy').textContent = e.message; body.dataset.state = 'fail'; console.error(e); return; }
@@ -61,72 +61,103 @@
   for (const t of ['pointerup', 'pointercancel']) view.addEventListener(t, e => { if (e.pointerId === touch.stick) { touch.stick = null; touch.x = touch.y = 0; stick.classList.remove('on'); } if (e.pointerId === touch.hold) touch.hold = null; });
 
   // ---------- spray ----------
-  const NP = 4300, P = { n: 0, d: new Float32Array(NP * 16) }; // x y z vx vy vz size grow life max r g b a type seed
-  function puff(x, y, z, vx, vy, vz, size, grow, life, c, a, type) {
-    if (P.n >= NP) return; const o = P.n++ * 16, d = P.d;
-    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = vx; d[o + 4] = vy; d[o + 5] = vz; d[o + 6] = size; d[o + 7] = grow; d[o + 8] = 0; d[o + 9] = life; d[o + 10] = c[0]; d[o + 11] = c[1]; d[o + 12] = c[2]; d[o + 13] = a; d[o + 14] = type || 0; d[o + 15] = Math.random() * 7;
-  }
-  const R = (a, b) => a + Math.random() * (b - a);
-  let mist = [1, 1, 1];
-  const owed = {}; const due = (k, rate, dt) => { owed[k] = (owed[k] || 0) + rate * dt; const n = owed[k] | 0; owed[k] -= n; return n; };
+  const R = (a, b) => a + Math.random() * (b - a), MIST = 0, MOTE = 1, EMBER = 2, DROP = 3, FLECK = 4, SPARK = 5, RISE = 6;
+  let mist = [1, 1, 1], white = [1, 1, 1], density = 1;
+  const puff = (x, y, z, vx, vy, vz, size, grow, life, c, a, type) => gfx.emit(x, y, z, time, vx, vy, vz, life, size, grow, type || 0, c, a);
+  const owed = {}; const due = (k, rate, dt) => { owed[k] = (owed[k] || 0) + rate * dt * density; const n = owed[k] | 0; owed[k] -= n; return n; };
+  const rings = [0, 1, 2, 3].map(() => ({ x: 0, m: 0, t: -1, p: 0 })); let ringAt = 0;
+  const ripple = p => { const q = rings[ringAt = (ringAt + 1) % 4]; q.x = sim.x; q.m = sim.surf.m - sim.drift; q.t = 0; q.p = p; };
+  // A splash: a crown of droplets thrown outwards, flecks of foam, a body of mist and sparks of living light.
   function burst(p, n, pw, glow) {
-    const F = sim.fwd(), v = sim.v * .4;
-    for (let i = 0; i < n; i++) { const a = R(0, 6.283), r = Math.sqrt(Math.random()); puff(p[0] + R(-.6, .6), p[1] + .1, p[2] + R(-.6, .6), Math.cos(a) * r * 6 * pw + F[0] * v, R(2, 9) * pw, Math.sin(a) * r * 6 * pw + F[2] * v, R(.15, .5), R(1.2, 2.8), R(.5, 1.3), mist, R(.15, .4)); }
-    for (let i = 0; i < glow; i++) puff(p[0], p[1] + .2, p[2], R(-6, 6) + F[0] * v, R(2, 10) * pw, R(-6, 6) + F[2] * v, R(.08, .2), 0, R(.5, 1.4), look.c.glow, R(.8, 1.8), 1);
+    const F = sim.fwd(), v = sim.v * .4; n = n * density | 0;
+    for (let i = 0; i < n * 2.2; i++) { const a = R(0, 6.283), r = R(.5, 1), up = R(3, 11) * pw; puff(p[0] + Math.cos(a) * .5, p[1] + .1, p[2] + Math.sin(a) * .5, Math.cos(a) * r * 8 * pw + F[0] * v, up, Math.sin(a) * r * 8 * pw + F[2] * v, R(.018, .055), 0, R(.5, 1.5), white, R(.5, 1), DROP); }
+    for (let i = 0; i < n * .8; i++) { const a = R(0, 6.283), r = Math.sqrt(Math.random()); puff(p[0], p[1] + .1, p[2], Math.cos(a) * r * 7 * pw + F[0] * v, R(2, 8) * pw, Math.sin(a) * r * 7 * pw + F[2] * v, R(.04, .13), 0, R(.5, 1.2), white, R(.5, .95), FLECK); }
+    for (let i = 0; i < n * .8; i++) { const a = R(0, 6.283), r = Math.sqrt(Math.random()); puff(p[0] + R(-.6, .6), p[1] + .1, p[2] + R(-.6, .6), Math.cos(a) * r * 6 * pw + F[0] * v, R(1.5, 7) * pw, Math.sin(a) * r * 6 * pw + F[2] * v, R(.2, .55), R(1.4, 3), R(.6, 1.5), mist, R(.14, .36)); }
+    for (let i = 0; i < glow * density; i++) puff(p[0], p[1] + .2, p[2], R(-6, 6) + F[0] * v, R(2, 10) * pw, R(-6, 6) + F[2] * v, R(.07, .18), 0, R(.6, 1.6), look.c.glow, R(.8, 1.8), MOTE);
   }
   function spray(dt) {
     const sea = sim.sea, k0 = sea.rowAt(sim.z), x = sim.x, clear = sim.inTube ? 0 : 1;
-    // spindrift torn off every steep crest nearby
-    for (let n = due('crest', 520, dt); n--;) {
-      const k = k0 + (R(-2.5, 2.5) | 0), px = x + R(-170, 170), l = sea.local(k, px); if (Math.random() > ss(.55, 1.15, l.ph) * (1 - ss(2.3, 2.8, l.ph)) * ss(2.5, 6, l.h)) continue;
-      const f = sea.at(k, px, l.ph > 1.4 ? 6.4 : 6), L = l.r.L; puff(px, f.y + .1, f.z, R(-2, 2), R(1.5, 4.5), R(-10, -4), R(.3, .8) * L, R(1.2, 2.8), R(.8, 2), mist, R(.05, .15));
+    // spindrift combed off every steep crest nearby, streaming back over the top
+    for (let n = due('crest', 2600, dt); n--;) {
+      const k = k0 + (Math.random() < .75 ? R(-1.99, 1.99) | 0 : R(-2.99, 2.99) | 0), px = x + R(-170, 170), l = sea.local(k, px), h = l.h; if (Math.random() > ss(.5, 1.05, l.ph) * (1 - ss(2.3, 2.8, l.ph)) * ss(2, 5.5, h)) continue;
+      const f = sea.at(k, px, l.ph > 1.4 ? R(6, 6.7) : 6), L = h / 9, o = Math.random();
+      if (o < .5) puff(px, f.y + .1, f.z, R(-2, 2), R(2.5, 7), R(-13, -5), R(.25, .8) * L, R(1.3, 3.6), R(.8, 2.2), mist, R(.12, .36)); else puff(px, f.y + .1, f.z, R(-2, 2), R(1.5, 8), R(-11, -3), R(.018, .05), 0, R(.7, 1.7), white, R(.45, 1), DROP);
     }
-    // where lips land, and the foam they leave
-    for (let n = due('hit', 620 * clear + 120, dt); n--;) {
-      const k = k0 + (R(-2.5, 2.5) | 0), r = sea.row(k), j = Math.floor((x + R(-200, 200) - r.shift) / LX), p = sea.peak(k, j); if (p[2] < .9 || p[1] < .2 || !p[3]) continue;
-      const heap = Math.random() < .3, side = Math.random() < .5 ? -1 : 1, d = heap ? R(0, p[0] - 30 * r.L) : p[0] + R(-42, -3) * r.L; if (d < 0) continue;
-      const px = (j + .5) * LX + r.shift + side * d; if (Math.abs(px - x) > 230) continue; const f = sea.at(k, px, heap ? R(4.5, 8) : 14.7), L = f.h / 9; if (f.ph < 1.9) continue;
-      if (heap) puff(px, f.y, f.z, R(-2, 2), R(1, 5), R(-3, 5), R(1, 2) * L, R(1.5, 3), R(1, 2.2), mist, R(.06, .18));
-      else { puff(px, f.y + .3, f.z + R(-.5, 1.5) * L, R(-2, 2) + side * 2, R(3, 10) * Math.sqrt(L), R(0, 5), R(.6, 1.5) * L, R(1.5, 4), R(.8, 1.8), mist, R(.08, .26)); if (Math.random() < .25) puff(px, f.y + .5, f.z, R(-4, 4), R(4, 11), R(0, 6), R(.06, .16), 0, R(.6, 1.4), look.c.glow, R(.4, 1.1), 1); }
+    // every breaking lip in sight: its falling edge, the burst where it lands, the foam it leaves
+    for (let k = k0 - 2; k <= k0 + 2; k++) {
+      const r = sea.row(k), j0 = Math.floor((x - r.shift) / LX);
+      for (let j = j0 - 1; j <= j0 + 1; j++) {
+        const p = sea.peak(k, j); if (p[2] < .9 || p[1] < .2 || !p[3]) continue;
+        for (let side = -1; side <= 1; side += 2) {
+          const c0 = (j + .5) * LX + r.shift + side * p[0], far = Math.hypot(c0 - x, r.z - sim.z); if (far > 280) continue; const near = ss(280, 60, far), id = 'lip' + (k & 7) + (j & 7) + side, at = d => c0 + side * d * r.L;
+          for (let n = due(id + 'a', 420 * near * clear + 30, dt); n--;) { const px = at(R(-22, 7)), f = sea.at(k, px, 7.2); if (f.ph < 1.3 || f.ph > 2.4) continue; const o = Math.random() < .25; puff(px, f.y, f.z, R(-1, 1), R(-3, 1.5), R(0, 4), o ? R(.2, .5) : R(.018, .055), o ? R(.8, 1.8) : 0, R(.4, 1.1), o ? mist : white, o ? R(.12, .3) : R(.5, 1), o ? MIST : DROP); }
+          for (let n = due(id + 'b', 620 * near * clear + 40, dt); n--;) {
+            const d = -R(3, 44), px = at(d), f = sea.at(k, px, 14.6), L = f.h / 9, q = Math.sqrt(L), o = Math.random(); if (f.ph < 1.88) continue; const edge = ss(-44, -8, d);
+            if (o < .36) puff(px, f.y + .3, f.z + R(-.5, 1.5) * L, R(-2, 2) + side * 2, R(3, 6 + 9 * edge) * q, R(-1, 6), R(.5, 1.5) * L, R(1.6, 4.4), R(.9, 2.1), mist, R(.14, .46));
+            else if (o < .88) puff(px, f.y + .3, f.z, R(-5, 5) + side * 2, R(4, 8 + 9 * edge) * q, R(-1, 9), R(.022, .07), 0, R(.8, 1.8), white, R(.5, 1), DROP); else if (o < .96) puff(px, f.y + .3, f.z, R(-4, 4), R(3, 10) * q, R(-1, 8), R(.05, .15), 0, R(.6, 1.4), white, R(.5, .95), FLECK);
+            else puff(px, f.y + .5, f.z, R(-4, 4), R(4, 12), R(0, 6), R(.06, .16), 0, R(.7, 1.6), look.c.glow, R(.5, 1.3), MOTE);
+          }
+          for (let n = due(id + 'c', 150 * near, dt); n--;) { const px = c0 - side * R(30 * r.L, Math.max(31 * r.L, p[0])), f = sea.at(k, px, R(4.5, 9)), L = f.h / 9; if (f.ph < 2.1) continue; if (Math.random() < .6) puff(px, f.y, f.z, R(-2, 2), R(1, 6), R(-3, 6), R(.8, 1.9) * L, R(1.6, 3.2), R(1, 2.4), mist, R(.10, .28)); else puff(px, f.y + .3, f.z, R(-4, 4), R(3, 8), R(-2, 7), R(.05, .15), 0, R(.6, 1.2), white, R(.5, .9), FLECK); }
+        }
+      }
     }
     if (sim.mode === 'ride') {
-      const f = sim.surf, q = Math.abs(sim.turn), F = sim.fwd(), N = [0, f.ny, f.nz], O = V.mul(V.cross(F, N), sim.turn > 0 ? 1 : -1), v = sim.v, fast = ss(20, 45, v);
-      for (let n = due('rail', v * (1.6 + 3 * fast) + q * v * 13, dt); n--;) {
-        const o = R(.2, 1), up = (1.5 + q * 4 + fast * 3) * o, out = q * 7 * o + R(-1.5, 1.5), c = v * R(.15, .5), b = R(-1.2, 0);
-        puff(x + F[0] * b, sim.y + F[1] * b + .1, sim.z + F[2] * b, F[0] * c + N[0] * up + O[0] * out, F[1] * c + N[1] * up + O[1] * out + .5, F[2] * c + N[2] * up + O[2] * out, R(.08, .24), R(.6, 1.7), R(.35, .9), mist, R(.12, .40) * (.45 + q * .8 + fast * .3));
-      }
-      for (let n = due('mote', 14 + q * 50, dt); n--;) puff(x, sim.y + .1, sim.z, F[0] * v * .4 + R(-2, 2), F[1] * v * .4 + R(1, 5), F[2] * v * .4 + R(-2, 2), R(.05, .12), 0, R(.4, 1), look.c.glow, R(.6, 1.5), 1);
-    } else if (sim.mode === 'down') for (let n = due('tumble', 130, dt); n--;) puff(x + R(-2, 2), sim.y + R(0, 1), sim.z + R(-2, 2), R(-3, 3), R(2, 7), R(-3, 3), R(.5, 1.2), R(1.5, 3), R(.6, 1.5), mist, R(.15, .35));
-    if (sim.flare > .1 && who.lampPos) for (let n = due('flare', 110 * sim.flare, dt); n--;) { const p = who.lampPos; puff(p[0] + R(-.1, .1), p[1] + R(-.1, .1), p[2] + R(-.1, .1), R(-1, 1), R(.5, 3), R(-1, 1), R(.08, .26), .1, R(.3, .9), look.c.lamp, R(1, 2.2), 1); }
-    if (sim.inTube) for (let n = due('drip', 60, dt); n--;) { const px = x + R(-16, 16), f = sea.at(sim.k, px, R(8.6, 10)); if (f.ph < 1.5) continue; puff(px, f.y, f.z, R(-3, 3), R(-2, 0), R(-1, 1), R(.03, .08), .1, R(.4, .9), Math.random() < .5 ? look.c.glow : mist, R(.4, .9), 1); }
+      const f = sim.surf, q = Math.abs(sim.turn), F = sim.fwd(), N = [0, f.ny, f.nz], O = V.mul(V.cross(F, N), sim.turn > 0 ? 1 : -1), v = sim.v, fast = ss(20, 46, v);
+      const throwIt = (o, out, up, c, b) => [x + F[0] * b, sim.y + F[1] * b + .08, sim.z + F[2] * b, F[0] * c + N[0] * up + O[0] * out, F[1] * c + N[1] * up + O[1] * out + .4, F[2] * c + N[2] * up + O[2] * out];
+      for (let n = due('fan', v * (2.5 + 7 * fast) + q * v * 26, dt); n--;) { const o = Math.random(), t = throwIt(o, q * 9 * o + R(-1.6, 1.6) * (1 + fast), (1.2 + q * 5 + fast * 4) * R(.3, 1), v * R(.25, .75), R(-1.3, .2)); puff(...t, R(.014, .042), 0, R(.35, 1), white, R(.45, 1), DROP); }
+      for (let n = due('fleck', v * .8 + q * v * 5, dt); n--;) { const o = Math.random(), t = throwIt(o, q * 6 * o + R(-1.4, 1.4), (1 + q * 3.5 + fast * 2) * R(.3, 1), v * R(.1, .5), R(-1.3, 0)); puff(...t, R(.03, .09), 0, R(.3, .8), white, R(.4, .85), FLECK); }
+      for (let n = due('rail', v * (1.1 + 2 * fast) + q * v * 7, dt); n--;) { const o = R(.2, 1), t = throwIt(o, q * 7 * o + R(-1.5, 1.5), (1.3 + q * 4 + fast * 3) * o, v * R(.1, .45), R(-1.2, -.2)); puff(...t, R(.10, .30), R(.8, 2.1), R(.45, 1.15), mist, R(.10, .30) * (.45 + q * .7 + fast * .3)); }
+      for (let n = due('mote', 12 + q * 46, dt); n--;) puff(x, sim.y + .1, sim.z, F[0] * v * .4 + R(-2, 2), F[1] * v * .4 + R(1, 5), F[2] * v * .4 + R(-2, 2), R(.05, .11), 0, R(.5, 1.2), look.c.glow, R(.6, 1.5), MOTE);
+    } else if (sim.mode === 'air') { // water still running off the board
+      const p = who.pos; for (let n = due('drip', 130 * Math.max(0, 1.1 - sim.airT), dt); n--;) puff(p[0] + R(-.8, .8), p[1] - .05, p[2] + R(-.8, .8), sim.vx * .8 + R(-1, 1), sim.vy * .6 + R(-1.5, .5), sim.vz * .8 + R(-1, 1), R(.014, .04), 0, R(.4, 1), Math.random() < .3 ? look.c.glow : white, R(.5, 1), DROP);
+    } else for (let n = due('tumble', 260, dt); n--;) { const k = Math.random() < .5; puff(x + R(-2, 2), sim.y + R(0, 1), sim.z + R(-2, 2), R(-4, 4), R(2, 8), R(-4, 4), k ? R(.5, 1.2) : R(.02, .06), k ? R(1.5, 3) : 0, R(.6, 1.5), k ? mist : white, k ? R(.15, .35) : R(.5, 1), k ? MIST : DROP); }
+    if (sim.flare > .1 && who.lampPos) { const p = who.lampPos, F = sim.mode === 'air' ? [sim.vx, sim.vy, sim.vz] : V.mul(sim.fwd(), sim.v); // the lamp streams like a comet
+      for (let n = due('flare', 170 * sim.flare, dt); n--;) puff(p[0] + R(-.08, .08), p[1] + R(-.1, .1), p[2] + R(-.08, .08), F[0] * R(.10, .50) + R(-1.8, 1.8), F[1] * .5 + R(-.4, 2.6), F[2] * R(.10, .50) + R(-1.8, 1.8), R(.014, .036), 0, R(.3, .9), look.c.lamp, R(.6, 1.5), SPARK);
+      for (let n = due('glowtrail', 26 * sim.flare, dt); n--;) puff(p[0], p[1], p[2], F[0] * .35 + R(-.5, .5), F[1] * .4 + R(0, 1), F[2] * .35 + R(-.5, .5), R(.12, .3), .3, R(.3, .7), look.c.lamp, R(.25, .55), MOTE); }
+    if (sim.inTube) for (let n = due('rain', 220, dt); n--;) { const px = x + R(-14, 14), f = sea.at(sim.k, px, R(8.2, 10)); if (f.ph < 1.5) continue; puff(px, f.y, f.z, R(-3, 3), R(-3, 0), R(-1, 1), R(.015, .04), 0, R(.4, 1), Math.random() < .4 ? look.c.glow : white, R(.5, 1), DROP); }
+    // lit stacks breathe embers; waves break against every foot
+    for (const s of near8) {
+      if (!s) continue; const z = s.zw - sim.drift;
+      if (s.lit) for (let n = due('breath' + s.id, 9, dt); n--;) puff(s.x + R(-1.2, 1.2), s.h + R(1.5, 3), z + R(-1.2, 1.2), R(-1.4, 1.4), R(.4, 2.2), R(-1.4, 1.4), R(.10, .26), 0, R(3, 7), look.c.lamp, R(.8, 1.7), RISE);
+      if (Math.hypot(s.x - x, z - sim.z) < 170) for (let n = due('foot' + s.id, 26, dt); n--;) { const a = R(-1.9, 1.9) - Math.PI / 2, X = s.x + Math.cos(a) * s.r, Z = z + Math.sin(a) * s.r, y = sea.under(X, Z).y, m = Math.random() < .4; puff(X, y + .2, Z, Math.cos(a) * R(0, 3), R(2, 9), Math.sin(a) * R(0, 3), m ? R(.4, 1) : R(.02, .06), m ? R(1, 2.2) : 0, R(.6, 1.5), m ? mist : white, m ? R(.08, .22) : R(.5, 1), m ? MIST : DROP); }
+    }
+    leap(dt);
   }
-  function moveSpray(dt) {
-    const d = P.d;
-    for (let i = P.n - 1; i >= 0; i--) {
-      const o = i * 16; d[o + 8] += dt;
-      if (d[o + 8] > d[o + 9]) { const l = --P.n * 16; if (l !== o) d.copyWithin(o, l, l + 16); continue; }
-      const drag = Math.exp(-dt * (d[o + 14] ? .4 : 1.1)); d[o + 3] *= drag; d[o + 5] *= drag; d[o + 4] = d[o + 4] * drag - (d[o + 14] ? 9 : 6) * dt;
-      d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 6] += d[o + 7] * dt;
+  // Glowfish: small schools that break the surface alongside and arc back in.
+  const fish = { t: 3, n: 0, x: 0, z: 0, a: 0 };
+  function leap(dt) {
+    fish.t -= dt; if (fish.t < 0) { fish.t = R(3.5, 8); fish.n = R(5, 12) | 0; const side = Math.random() < .5 ? -1 : 1, d = R(14, 34), a = sim.a; fish.a = a + R(-.3, .3); fish.x = sim.x + Math.cos(a) * 34 - Math.sin(a) * side * d; fish.z = sim.z + Math.sin(a) * 34 + Math.cos(a) * side * d; fish.v = Math.min(sim.speed(), 34) * .75; }
+    if (fish.n > 0 && Math.random() < dt * 11) {
+      fish.n--; const X = fish.x + R(-4, 4), Z = fish.z + R(-4, 4), y = sim.sea.under(X, Z).y, vx = Math.cos(fish.a) * fish.v, vz = Math.sin(fish.a) * fish.v, up = R(5, 8);
+      puff(X, y, Z, vx, up, vz, .085, 0, 1.35, look.c.glow, 2.6, SPARK); puff(X, y, Z, vx, up, vz, .34, 0, 1.35, look.c.glow, .8, 7); for (let i = 0; i < 7; i++) puff(X, y, Z, vx * .3 + R(-1.5, 1.5), R(2, 5), vz * .3 + R(-1.5, 1.5), R(.02, .04), 0, R(.4, .8), white, .8, DROP);
     }
   }
+  // things placed by hand each frame: lamps and embers
   function fillSprites() {
-    const s = gfx.sData; let n = 0;
-    const put = (x, y, z, size, c, a, type, seed) => { if (n >= 5200) return; const o = n++ * 12; s[o] = x; s[o + 1] = y; s[o + 2] = z; s[o + 3] = size; s[o + 4] = c[0]; s[o + 5] = c[1]; s[o + 6] = c[2]; s[o + 7] = a; s[o + 8] = type; s[o + 9] = seed; s[o + 10] = 1; s[o + 11] = type ? 0 : seed; };
-    for (const s of sim.stacks) {
-      const p = sim.lampPos(s), far = Math.hypot(p[0] - sim.x, p[2] - sim.z); if (far > 1500) continue; const big = 1 + far / 260;
-      if (s.lit) { put(p[0], p[1], p[2], 6 * big, look.c.lamp, 1.5 + .25 * Math.sin(time * 9 + s.x) * Math.sin(time * 5.3), 1, 0); put(p[0], p[1], p[2], 1.4 * big, [1, .86, .6], 3, 1, 0); }
-      else put(p[0], p[1], p[2], 2.4 * big, look.c.glow, .35 + .5 * Math.pow(.5 + .5 * Math.sin(time * 2.2 + s.x), 3), 1, 0);
+    const s = gfx.hand.data; let n = 0;
+    const put = (x, y, z, size, c, a, type, seed) => { if (n >= 900) return; const o = n++ * 16; s[o] = x; s[o + 1] = y; s[o + 2] = z; s[o + 3] = 0; s[o + 4] = s[o + 5] = s[o + 6] = s[o + 7] = 0; s[o + 8] = size; s[o + 9] = 0; s[o + 10] = type; s[o + 11] = seed; s[o + 12] = c[0]; s[o + 13] = c[1]; s[o + 14] = c[2]; s[o + 15] = a; };
+    const beam = (x, y, z, a, far) => { put(x, y, z, 1, look.c.lamp, .30 * ss(1100, 700, far), 8, 0); const o = (n - 1) * 16; s[o + 4] = Math.cos(a) * 190; s[o + 5] = -Math.min(14, y * .45); s[o + 6] = Math.sin(a) * 190; };
+    for (const q of sim.stacks) {
+      const y = q.h + 2.1, z = q.zw - sim.drift, far = Math.hypot(q.x - sim.x, z - sim.z); if (far > 1500) continue; const big = 1 + far / 260, fl = 1 + .14 * Math.sin(time * 9 + q.x) * Math.sin(time * 5.3);
+      if (q.lit) { put(q.x, y, z, 7.5 * big, look.c.lamp, 1.15 * fl, 1, 0); put(q.x, y, z, 1.5 * big, FIRE, 3 * fl, 1, 0); if (far < 1100) { const a = time * .45 + q.x; beam(q.x, y, z, a, far); beam(q.x, y, z, a + Math.PI, far); } } else put(q.x, y, z, 1.9 * big, look.c.glow, .30 + .55 * Math.pow(.5 + .5 * Math.sin(time * 2.2 + q.x), 3), 1, 0);
     }
-    for (const e of sim.embers) { const far = Math.hypot(e.x - sim.x, e.k * 2 * sim.sea.B - sim.z), a = ss(330, 230, far); if (a < .01) continue; const p = sim.emberPos(e); put(p[0], p[1], p[2], 1.7, look.c.lamp, a * (.85 + .15 * Math.sin(time * 5 + e.seed)), 2, e.seed); }
-    const d = P.d;
-    for (let i = 0; i < P.n; i++) { const o = i * 16, k = d[o + 8] / d[o + 9]; put(d[o], d[o + 1], d[o + 2], d[o + 6], [d[o + 10], d[o + 11], d[o + 12]], d[o + 13] * Math.min(1, k * 8) * (1 - k) * (d[o + 14] ? 1.6 : 1.3), d[o + 14], d[o + 15]); }
+    if (sim.flare > .02 && who.lampPos) put(who.lampPos[0], who.lampPos[1], who.lampPos[2], 1.1 + sim.flare * 1.1, look.c.lamp, sim.flare * .62, 1, 0);
+    for (const e of sim.embers) { const far = Math.hypot(e.x - sim.x, e.k * 2 * sim.sea.B - sim.z), a = ss(330, 230, far); if (a < .01) continue; const p = sim.emberPos(e); put(p[0], p[1], p[2], 1.5, look.c.lamp, a * (.9 + .1 * Math.sin(time * 5 + e.seed)), EMBER, e.seed); }
     return n;
   }
+  const FIRE = [1, .86, .6];
 
   // ---------- basalt ----------
+  const near8 = new Array(8).fill(null), stk = new Float32Array(32), stkY = new Float32Array(8), ringU = new Float32Array(16);
   function layRocks() {
-    const d = gfx.rData; let n = 0;
-    for (const s of sim.stacks) { const z = s.zw - sim.drift; for (const c of s.cols) { if (n >= 1500) return n; const o = n++ * 8; d[o] = s.x + c[0]; d[o + 1] = -4; d[o + 2] = z + c[1]; d[o + 3] = c[2]; d[o + 4] = c[3] + 4; d[o + 5] = s.lit ? 1 : 0; d[o + 6] = d[o + 7] = 0; } }
+    const d = gfx.rData; let n = 0; near8.fill(null);
+    const put = (x, y, z, r, h, lit, top, kind) => { if (n >= 5200) return; const o = n++ * 8; d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = r; d[o + 4] = h; d[o + 5] = lit; d[o + 6] = top; d[o + 7] = kind; };
+    for (const s of sim.stacks) {
+      const z = s.zw - sim.drift, far = Math.hypot(s.x - sim.x, z - sim.z), lit = s.lit ? 1 : 0; s.far = far; if (far > 1600) continue; for (const c of s.cols) put(s.x + c[0], -5, z + c[1], c[2], c[3] + 5, lit, 1, 0);
+      if (far < 700) { put(s.x, s.h, z, 1.45, .5, lit, .92, 1); for (let i = 0; i < 6; i++) put(s.x + Math.cos(i * 1.0472) * 1.0, s.h + .5, z + Math.sin(i * 1.0472) * 1.0, .10, 2.9, lit, 1, 1); put(s.x, s.h + 3.4, z, 1.65, 1.5, lit, .06, 1); } // the lamp house
+      let i = 7; if (near8[7] && near8[7].far <= far) continue; while (i > 0 && (!near8[i - 1] || near8[i - 1].far > far)) { near8[i] = near8[i - 1]; i--; } near8[i] = s;
+    }
+    for (let i = 0; i < 8; i++) { const s = near8[i]; stk[i * 4 + 2] = 0; if (s) { stk[i * 4] = s.x; stk[i * 4 + 1] = s.zw - sim.drift; stk[i * 4 + 2] = s.r; stk[i * 4 + 3] = s.lit ? 1 : 0; stkY[i] = s.h + 2.1; } }
     return n;
   }
 
@@ -180,16 +211,16 @@
       const p = V.add(s.p, V.mul(s.v, h)), d = V.sub(p, a), q = V.add(a, V.mul(V.norm(d), len)); if (h > 1e-5) s.v = V.mul(V.sub(q, s.p), 1 / h); s.p = q; if (V.len(s.v) > 14) s.v = V.mul(V.norm(s.v), 14); return V.add(q, who.pos);
     };
     who.scarf = who.scarf || [{}, {}, {}, {}]; who.lamp = who.lamp || {};
-    const behind = Q.rot(who.q, [-10, 1, 9]); let an = W([ch[0] - .09, ch[1] + .10, ch[2] + .09]); [.26, .24, .22].forEach((l, i) => { an = hang(who.scarf[i], an, l * SC, 7, sim.mode === 'air' ? 1.2 : 3.4, 5, behind); J[13 + i] = Lc(an); });
-    J[16] = Lc(hang(who.scarf[3], W([hip[0] - .02, hip[1] + .02, hip[2]]), .24 * SC, 14, 1.5, 7));
-    const tip = [ch[0] - .30, ch[1] + .92, ch[2] + .16]; J[17] = tip; const lampW = hang(who.lamp, W(tip), .20 * SC, 16, .9, 2.2); J[18] = Lc(lampW); J[19] = face;
+    const behind = Q.rot(who.q, [-10, 1, 9]); let an = W([ch[0] - .09, ch[1] + .10, ch[2] + .09]); [.40, .42, .42].forEach((l, i) => { an = hang(who.scarf[i], an, l * SC, 7, sim.mode === 'air' ? 1.2 : 3.4, 5, behind); J[13 + i] = Lc(an); });
+    J[16] = Lc(hang(who.scarf[3], W([hip[0] - .02, hip[1], hip[2] + .01]), .38 * SC, 13, .95, 6)); J[16][1] = Math.max(J[16][1], .20);
+    const tip = [ch[0] - .22, ch[1] + .93, ch[2] + .14]; J[17] = tip; J[20] = [ch[0] - .40, ch[1] + .74, ch[2] + .15]; J[21] = [hip[0] + .02, hip[1] - .02, ch[2] + .20]; const lampW = hang(who.lamp, W(tip), .34 * SC, 16, .55, 2.2); J[18] = Lc(lampW); J[19] = face;
     who.lampPos = lampW;
     const F = Q.rot(who.q, [1, 0, 0]), U = Q.rot(who.q, [0, 1, 0]), Rr = Q.rot(who.q, [0, 0, 1]);
-    return { uPos: who.pos, uRot: [...F, ...U, ...Rr], uBox: 2.75, uScale: SC, J: new Float32Array(J.flat()) };
+    return { uPos: who.pos, uRot: [...F, ...U, ...Rr], uBox: 3.1, uScale: SC, J: new Float32Array(J.flat()) };
   }
 
   // ---------- camera: a chase that can look any way the rider does ----------
-  const cam = { o: [0, 4, 10], l: [0, 0, -6], n: [0, 1, 0], fix: [0, 0, 0], yaw: -1.2, fy: 0, tube: 0, air: 0, fov: 1.05, orbit: 0, now: null };
+  const cam = { o: [0, 4, 10], l: [0, 0, -6], n: [0, 1, 0], fix: [0, 0, 0], yaw: -1.2, fy: 0, tube: 0, air: 0, fov: 1.05, orbit: 0, cut: 0, now: null };
   // Push a point out of the water, unless it is in the air under a lip.
   function dry(p) {
     const sea = sim.sea, u = sea.under(p[0], p[2]), top = u.y + 1.2; if (p[1] >= top) return p;
@@ -206,6 +237,7 @@
     cam.n = V.norm(V.mix(cam.n, air ? Y : [0, Math.max(f.ny, .15), f.nz], k(3.5)));
     const D = [Math.cos(yaw), 0, Math.sin(yaw)], F = air ? V.norm([sim.vx, sim.vy * .6, sim.vz]) : sim.fwd(), far = 7.6 + 3.2 * ss(26, 50, spd) + 2.6 * cam.air + (state === 'menu' ? 3 : 0);
     let off = V.add(V.mul(D, -far), V.add(V.mul(cam.n, 2.7), [0, 1.5 - .5 * cam.air, 0])), at = V.add(V.mul(D, 5), V.add(V.mul(F, 3.5), [0, .9, 0]));
+    if (state === 'menu' && innerWidth < innerHeight) at = V.add(at, [0, 3.4, 0]); // on a tall screen the rider sits below the list
     if (cam.tube > .002) { // inside, just behind, looking out at the light
       const s = Math.cos(sim.a) > 0 ? 1 : -1, t = ss(0, 1, cam.tube), z0 = f.zc - sim.z; off = V.mix(off, [-5.4 * s, .43 * f.h - cam.fy, z0 + .40 * f.h], t); at = V.mix(at, [9 * s, .36 * f.h - cam.fy, z0 + .34 * f.h], t);
     }
@@ -217,9 +249,10 @@
     const d = V.norm(V.sub(V.add(focus, cam.l), p)), roll = calm ? 0 : -who.lean * .06;
     let r = V.norm(V.cross(d, Y)), up = V.cross(r, d); r = spin(r, d, roll); up = spin(up, d, roll);
     const wide = innerWidth / innerHeight < 1 ? 1.25 : 1, q = ss(24, 50, spd);
-    cam.fov += ((1.02 + (calm ? 0 : .26 * q) + .22 * cam.tube) * wide - cam.fov) * k(3.5);
+    cam.fov += ((.98 + (calm ? 0 : .22 * q) + .22 * cam.tube) * wide - cam.fov) * k(3.5);
     fx.rush += ((calm || state === 'menu' ? 0 : q * .75 + sim.flare * .3 + cam.tube * .2) - fx.rush) * k(4);
-    return cam.now = { pos: p, f: d, r, u: up, fov: cam.fov };
+    const lp = cam.last || p, h = Math.max(dt, 1e-3), vel = snap || Math.hypot(p[0] - lp[0], p[2] - lp[2]) > 6 ? [0, 0, 0] : V.mul(V.sub(p, lp), 1 / h); cam.last = p; cam.v = V.mix(cam.v || vel, vel, k(14)); cam.cut += ((state !== 'menu' && cam.tube < .2 ? 1 : 0) - (cam.cut || 0)) * k(8) || 0;
+    return cam.now = { pos: p, f: d, r, u: up, fov: cam.fov, v: cam.v };
   }
 
   // ---------- events -> feel ----------
@@ -229,16 +262,16 @@
     if (state === 'ride') audio.hit(e);
     const at = [sim.x, sim.y, sim.z];
     switch (e.type) {
-      case 'launch': who.off = V.sub(e.from, at); burst(e.from, 16 + 40 * e.power, .5 + e.power * .4, 6 + 14 * e.power); break;
-      case 'land': who.off = V.sub(e.from, at); burst(at, e.small ? 24 : 110, .5 + e.power * .6, e.small ? 6 : 30); fx.shake = Math.max(fx.shake, e.small ? .1 : .55 * e.power); break;
+      case 'launch': who.off = V.sub(e.from, at); if (e.power > .4) ripple(e.power * .6); burst(e.from, 16 + 40 * e.power, .5 + e.power * .4, 6 + 14 * e.power); break;
+      case 'land': who.off = V.sub(e.from, at); if (!e.small) ripple(.5 + e.power * .7); burst(at, e.small ? 24 : 110, .5 + e.power * .6, e.small ? 6 : 30); fx.shake = Math.max(fx.shake, e.small ? .1 : .55 * e.power); break;
       case 'shift': who.off = V.sub(e.from, at); break;
       case 'snap': burst(at, 80, .9 + e.power * .4, 26); fx.shake = .2; break;
-      case 'ember': for (let i = 0; i < 12; i++) puff(e.pos[0], e.pos[1], e.pos[2], R(-3, 3) + sim.fwd()[0] * sim.v * .6, R(-1, 5), R(-3, 3) + sim.fwd()[2] * sim.v * .6, R(.08, .2), 0, R(.3, .8), look.c.lamp, 1.6, 1); break;
+      case 'ember': for (let i = 0; i < 26; i++) puff(e.pos[0], e.pos[1], e.pos[2], R(-5, 5) + sim.fwd()[0] * sim.v * .8, R(-2, 7), R(-5, 5) + sim.fwd()[2] * sim.v * .8, R(.02, .05), 0, R(.3, .9), look.c.lamp, 2, SPARK); puff(e.pos[0], e.pos[1], e.pos[2], sim.fwd()[0] * sim.v * .7, 1, sim.fwd()[2] * sim.v * .7, .9, 2.4, .35, look.c.lamp, 1.1, MOTE); break;
       case 'tubeOut': if (e.time > .5) { fx.shake = .3; burst(at, 90, 1.1, 20); } break;
       case 'spat': burst(at, 120, 1.2, 20); fx.shake = .6; fx.wash = Math.max(fx.wash, .5); if (state === 'ride') toast('Spat out', 0); break;
-      case 'lit': for (let i = 0; i < 90; i++) puff(e.pos[0], e.pos[1], e.pos[2], R(-12, 12), R(-3, 16), R(-12, 12), R(.2, .6), 0, R(.7, 2), look.c.lamp, R(1.5, 3), 1); break;
+      case 'lit': for (let i = 0; i < 260; i++) { const a = R(0, 6.283), b = R(-.4, 1.4), v = R(6, 24); puff(e.pos[0], e.pos[1], e.pos[2], Math.cos(a) * Math.cos(b) * v, Math.sin(b) * v + 3, Math.sin(a) * Math.cos(b) * v, R(.05, .14), 0, R(.8, 2.4), look.c.lamp, R(1.4, 3), SPARK); } for (let i = 0; i < 60; i++) puff(e.pos[0] + R(-3, 3), e.pos[1] + R(-2, 2), e.pos[2] + R(-3, 3), R(-3, 3), R(1, 6), R(-3, 3), R(.2, .5), 0, R(3, 8), look.c.lamp, R(1, 2.2), RISE); break;
       case 'bump': burst(at, 60, .8, 6); fx.shake = .6; break;
-      case 'fall': burst(at, 130, 1.1, 20); fx.shake = .8; fx.wash = Math.max(fx.wash, .6); if (state === 'ride') toast(e.why, 0, 'bad'); break;
+      case 'fall': ripple(1.2); burst(at, 130, 1.1, 20); fx.shake = .8; fx.wash = Math.max(fx.wash, .6); if (state === 'ride') toast(e.why, 0, 'bad'); break;
       case 'up': who.off = [0, 0, 0]; fx.wet = Math.max(fx.wet, .7); break;
       case 'trick': if (state === 'ride') toast(e.name, e.pts, e.name === 'Stack lit' ? 'lamp big' : e.pts > 1200 ? 'big' : ''); break;
     }
@@ -247,8 +280,8 @@
   // ---------- screens ----------
   const setState = s => { state = s; body.dataset.state = s; };
   function begin(i, auto) {
-    sel = i; look = LOOKS[i]; sim = new Sim(i); bot = auto ? new Bot(Date.now() & 1023) : null; P.n = 0; who.scarf = who.lamp = null; who.off = [0, 0, 0]; for (const k in keys) keys[k] = false;
-    const c = look.c; mist = [0, 1, 2].map(k => c.mid[k] * .60 + c.hor[k] * .16 + c.moonCol[k] * .20);
+    sel = i; look = LOOKS[i]; sim = new Sim(i); bot = auto ? new Bot(Date.now() & 1023) : null; gfx.clearParticles(); fish.n = 0; for (const q of rings) q.t = -1; who.scarf = who.lamp = null; who.off = [0, 0, 0]; for (const k in keys) keys[k] = false;
+    const c = look.c; mist = [0, 1, 2].map(k => c.mid[k] * .52 + c.hor[k] * .15 + c.moonCol[k] * .24); white = [0, 1, 2].map(k => c.mid[k] * .35 + c.hor[k] * .15 + c.moonCol[k] * .62);
     gfx.clearWake(); cam.fy = sim.y; cam.yaw = sim.a; cam.tube = cam.air = 0; cam.fix = [0, 0, 0]; fresh = true; camera(0, true);
     document.documentElement.style.setProperty('--ink', look.css[0]); document.documentElement.style.setProperty('--glow', look.css[1]);
   }
@@ -276,13 +309,13 @@
   let hintT = 0; const HINTS = matchMedia('(pointer: coarse)').matches
     ? ['Left thumb steers. Ride up a face to fly off the top.', 'Hold the right side to crouch, let go at the lip to jump higher.', 'Push up to burn your lamp for speed.', 'Follow the marker. Ride close to a dark stack to light it.']
     : ['← → steer. Ride up a face to fly off the top.', 'Hold Space to crouch, let go at the lip to jump higher.', '← → spin and ↑ ↓ tumble in the air. Level out before you land.', 'Hold ↑ on the water to burn your lamp for speed.', 'Follow the marker. Ride close to a dark stack to light it.', '↓ slows you down. Do it beside a breaking wave to get inside.'];
-  function hint() { hintT = store.get('rides', 0) < 4 ? .01 : 0; store.set('rides', store.get('rides', 0) + 1); $('hint').textContent = ''; }
+  function hint() { hintT = store.get('rides', 0) < 4 ? .01 : 0; store.set('rides', store.get('rides', 0) + 1); $('hint').classList.remove('on'); }
 
   // ---------- HUD ----------
-  const hud = { score: $('score'), mult: $('mult'), kmh: $('kmh'), glow: $('glowfill'), gauge: $('gauge'), hint: $('hint'), seek: $('seek'), seekD: $('seekD'), lit: $('litN'), shown: 0, markT: 0 };
+  const hud = { score: $('score'), mult: $('mult'), kmh: $('kmh'), glow: $('glowfill'), gauge: $('gauge'), hint: $('hint'), seek: $('seek'), seekD: $('seekD'), lit: $('litN'), shown: 0, markT: 0, was: 1, tip: -1 };
   function drawHud(dt) {
     hud.shown += (sim.score - hud.shown) * Math.min(1, dt * 10); if (sim.score < hud.shown - 5) hud.shown = sim.score;
-    hud.score.textContent = Math.round(hud.shown).toLocaleString('en'); hud.mult.textContent = sim.mult > 1 ? '×' + sim.mult : ''; hud.mult.style.opacity = sim.chainT > 0 ? .35 + .65 * Math.min(1, sim.chainT / 3) : 0;
+    hud.score.textContent = Math.round(hud.shown).toLocaleString('en'); if (sim.mult !== hud.was) { hud.mult.textContent = sim.mult > 1 ? '×' + sim.mult : ''; hud.mult.classList.remove('up'); if (sim.mult > hud.was) { void hud.mult.offsetWidth; hud.mult.classList.add('up'); } hud.was = sim.mult; } hud.mult.style.opacity = sim.chainT > 0 ? 1 : 0; hud.mult.style.setProperty('--left', Math.min(1, sim.chainT / 6).toFixed(3));
     hud.kmh.textContent = Math.round(sim.speed() * 3.6); hud.glow.style.transform = `scaleY(${sim.glow / 100})`; hud.gauge.classList.toggle('hot', sim.flare > .3); hud.lit.textContent = sim.stats.lit;
     const t = sim.nearestDark(), c = cam.now; // point at the nearest unlit stack, on screen or off it
     if (t && c) {
@@ -291,15 +324,15 @@
       hud.seek.style.transform = `translate(${(clamp(x, -.9, .9) * .5 + .5) * innerWidth}px,${(.5 - clamp(y, -.6, x < -.25 ? .3 : .72) * .5) * innerHeight}px)`; hud.seekD.textContent = Math.round(t.d / 10) * 10 + ' m'; hud.seek.style.opacity = t.d < 40 ? 0 : 1;
     } else hud.seek.style.opacity = 0;
     if ((hud.markT += dt) > .5) { hud.markT = 0; checkMarks(); }
-    if (hintT > 0) { hintT += dt; const i = (hintT - 1) / 6 | 0; hud.hint.textContent = hintT > 1 && i < HINTS.length ? HINTS[i] : ''; if (i >= HINTS.length) hintT = 0; }
+    if (hintT > 0) { hintT += dt; const i = hintT < 1 ? -1 : (hintT - 1) / 6 | 0, on = i >= 0 && i < HINTS.length && (hintT - 1) % 6 < 5.4; if (on && hud.tip !== i) { hud.tip = i; hud.hint.innerHTML = HINTS[i].replace(/[←→↑↓]|Space/g, '<kbd>$&</kbd>'); } hud.hint.classList.toggle('on', on); if (i >= HINTS.length) hintT = 0; }
   }
 
   // ---------- loop ----------
-  let last = performance.now(), prev = [0, 0], fresh = true, lastInput = {}, slowT = 0, fastT = 0;
+  let last = performance.now(), prev = [0, 0], fresh = true, lastInput = {}, slowT = 0, fastT = 0, beat = 1 / 60;
   function frame(now) {
     requestAnimationFrame(frame);
-    const raw = Math.min(.05, (now - last) / 1000); last = now; gfx.resize();
-    if (!paused) advance(raw, true);
+    const raw = Math.min(.05, (now - last) / 1000); last = now; gfx.resize(); beat += (raw - beat) * .12;
+    if (!paused) advance(Math.abs(raw - beat) < .004 ? beat : raw, true);
     if (raw > .0215) { slowT += raw; fastT = 0; } else { fastT += raw; slowT = Math.max(0, slowT - raw * .5); } // trade resolution for frame rate
     if (slowT > 1.2 && gfx.scale > .55) { gfx.scale *= .86; slowT = 0; } else if (fastT > 12 && gfx.scale < 1 && raw < .0125) { gfx.scale = Math.min(1, gfx.scale * 1.1); fastT = 0; }
   }
@@ -308,20 +341,21 @@
     const dt = raw * slow, n = Math.max(1, Math.ceil(dt * 120)); time += dt;
     lastInput = bot ? null : readInput();
     for (let i = 0; i < n; i++) { const inp = bot ? bot.input(sim) : lastInput; if (bot) lastInput = inp; sim.step(dt / n, inp); if (sim.events.length) for (const e of sim.events.splice(0)) handle(e); }
-    spray(dt); moveSpray(dt);
+    density = .45 + .55 * gfx.scale; for (const q of rings) if (q.t >= 0) { q.t += dt; if (q.t > 2.6) q.t = -1; } spray(dt);
     fx.wet *= Math.exp(-raw * .75); fx.wash = Math.max(0, fx.wash - raw * (sim.mode === 'down' ? .25 : 1.5)); fx.fade = Math.min(1, fx.fade + raw * 1.2);
     const near = sim.surf.peel ? ss(45, -5, sim.surf.w) * (.35 + .65 * ss(2, 8, sim.surf.h)) : 0, spd = clamp(sim.speed() / 48, 0, 1);
     audio.update({ speed: spd, near, tube: sim.inTube ? 1 : 0, air: sim.mode === 'air' ? 1 : 0, carve: Math.abs(sim.turn), level: state === 'ride' ? clamp(.2 + spd * .4 + near * .15 + sim.mult / 16 + sel * .08, 0, 1) : .2 });
     if (state === 'ride') drawHud(raw);
     if (render) draw(dt);
   }
+  function ringData() { rings.forEach((q, i) => { ringU[i * 4] = q.x; ringU[i * 4 + 1] = q.m; ringU[i * 4 + 2] = q.t; ringU[i * 4 + 3] = q.p; }); return ringU; }
   function draw(dt) {
     const rider = pose(dt), c = camera(dt), l = look, k = l.c, here = [sim.x, sim.surf.m - sim.drift];
     const jump = fresh || Math.hypot(here[0] - prev[0], here[1] - prev[1]) > 5, on = sim.mode === 'ride' && !jump, seg = jump ? [...here, ...here] : [...prev, ...here]; prev = here; fresh = sim.mode !== 'ride';
     gfx.draw({
-      env: { uTime: time, uMoon: l.moonDir, uMoonCol: k.moonCol, uMoonSize: l.size, uZen: k.zen, uMid: k.mid, uHor: k.hor, uDeep: k.deep, uScat: k.scat, uGlow: k.glow, uLamp: k.lamp, uLampI: (.35 + sim.glow / 100 * .9 + sim.flare * .7) * (1 + .06 * Math.sin(time * 13) * Math.sin(time * 7.3)) * (sim.mode === 'down' ? .3 : 1) },
+      env: { uTime: time, uSeaT: sim.sea.t, uMoon: l.moonDir, uMoonCol: k.moonCol, uMoonSize: l.size, uZen: k.zen, uMid: k.mid, uHor: k.hor, uDeep: k.deep, uScat: k.scat, uGlow: k.glow, uLamp: k.lamp, uLampI: (.35 + sim.glow / 100 * .9 + sim.flare * .7) * (1 + .06 * Math.sin(time * 13) * Math.sin(time * 7.3)) * (sim.mode === 'down' ? .3 : 1) },
       cam: c, sea: sim.sea, rider, rocks: layRocks(), sprites: fillSprites(),
-      ocean: { uRider: [sim.x, sim.mode === 'air' ? -50 : sim.y, sim.z], uLampPos: who.lampPos, uFoamBright: .8 + sim.sea.chop * .25, uDrift: sim.drift, uWakeC: here, uFlare: sim.flare },
+      ocean: { uRider: [sim.x, sim.mode === 'air' ? -50 : sim.y, sim.z], uLampPos: who.lampPos, uRough: .75 + sim.sea.chop * .35, uDrift: sim.drift, uWakeC: here, uFlare: sim.flare, uFocus: [who.pos[0], who.pos[1] + .9, who.pos[2]], uCut: cam.cut, uRing: ringData(), uStk: stk, uStkY: stkY }, dust: state === 'menu' ? .8 : 1,
       wake: dt > 0 ? { uDt: dt, uSeg: seg, uPower: on ? Math.min(1, .55 + Math.abs(sim.turn) * .4) : 0, uGlowP: on ? 1 : 0 } : null,
       post: { uWet: fx.wet, uWash: Math.min(1.2, fx.wash), uWashCol: V.mul(mist, state === 'menu' ? .8 : 1.7), uRush: fx.rush, uSat: l.sat, uFade: fx.fade, uShadow: k.shadow },
     });

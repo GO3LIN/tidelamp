@@ -23,9 +23,9 @@ Embers, tricks and tube time fill the lamp. Lighting a stack fills it completely
 
 - `js/wave.js` the sea: endless rows of waves whose peaks rise, break both ways and re-form. The physics and the vertex shader share it
 - `js/sim.js` riding, flight, scoring, sea stacks, the three seas (`LEVELS`) and the demo rider
-- `js/shaders.js` sky, water, lamplighter, spray, post
-- `js/gfx.js` WebGL2 setup, levels of detail and frame order
+- `js/shaders.js` sky, water, foam, basalt, lamplighter, particles, post
+- `js/gfx.js` WebGL2 setup, generated textures, the GPU particle ring, levels of detail and frame order
 - `js/audio.js` surf, wind and generative music
-- `js/main.js` input, camera, pose, HUD, menus
+- `js/main.js` input, camera, pose, spray, HUD, menus
 
 Tests: `node --test test/`
