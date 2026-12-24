@@ -87,9 +87,9 @@
     for (let k = k0 - 2; k <= k0 + 2; k++) {
       const r = sea.row(k), j0 = Math.floor((x - r.shift) / LX);
       for (let j = j0 - 1; j <= j0 + 1; j++) {
-        const p = sea.peak(k, j); if (p[2] < .9 || p[1] < .2 || !p[3]) continue;
+        const p = sea.peak(k, j); if (p[2] < .9 || p[1] < 1 || !p[4]) continue;
         for (let side = -1; side <= 1; side += 2) {
-          const c0 = (j + .5) * LX + r.shift + side * p[0], far = Math.hypot(c0 - x, r.z - sim.z); if (far > 280) continue; const near = ss(280, 60, far), id = 'lip' + (k & 7) + (j & 7) + side, at = d => c0 + side * d * r.L;
+          const c0 = (j + .5) * LX + r.shift + side * p[0], far = Math.hypot(c0 - x, r.z - sim.z); if (far > 280) continue; const near = ss(280, 60, far), id = 'lip' + (k & 7) + (j & 7) + side, at = d => c0 + side * d * p[3];
           for (let n = due(id + 'a', 420 * near * clear + 30, dt); n--;) { const px = at(R(-22, 7)), f = sea.at(k, px, 7.2); if (f.ph < 1.3 || f.ph > 2.4) continue; const o = Math.random() < .25; puff(px, f.y, f.z, R(-1, 1), R(-3, 1.5), R(0, 4), o ? R(.2, .5) : R(.018, .055), o ? R(.8, 1.8) : 0, R(.4, 1.1), o ? mist : white, o ? R(.12, .3) : R(.5, 1), o ? MIST : DROP); }
           for (let n = due(id + 'b', 620 * near * clear + 40, dt); n--;) {
             const d = -R(3, 44), px = at(d), f = sea.at(k, px, 14.6), L = f.h / 9, q = Math.sqrt(L), o = Math.random(); if (f.ph < 1.88) continue; const edge = ss(-44, -8, d);
@@ -97,7 +97,7 @@
             else if (o < .88) puff(px, f.y + .3, f.z, R(-5, 5) + side * 2, R(4, 8 + 9 * edge) * q, R(-1, 9), R(.022, .07), 0, R(.8, 1.8), white, R(.5, 1), DROP); else if (o < .96) puff(px, f.y + .3, f.z, R(-4, 4), R(3, 10) * q, R(-1, 8), R(.05, .15), 0, R(.6, 1.4), white, R(.5, .95), FLECK);
             else puff(px, f.y + .5, f.z, R(-4, 4), R(4, 12), R(0, 6), R(.06, .16), 0, R(.7, 1.6), look.c.glow, R(.5, 1.3), MOTE);
           }
-          for (let n = due(id + 'c', 150 * near, dt); n--;) { const px = c0 - side * R(30 * r.L, Math.max(31 * r.L, p[0])), f = sea.at(k, px, R(4.5, 9)), L = f.h / 9; if (f.ph < 2.1) continue; if (Math.random() < .6) puff(px, f.y, f.z, R(-2, 2), R(1, 6), R(-3, 6), R(.8, 1.9) * L, R(1.6, 3.2), R(1, 2.4), mist, R(.10, .28)); else puff(px, f.y + .3, f.z, R(-4, 4), R(3, 8), R(-2, 7), R(.05, .15), 0, R(.6, 1.2), white, R(.5, .9), FLECK); }
+          for (let n = due(id + 'c', 150 * near, dt); n--;) { const px = c0 - side * R(30 * p[3], Math.max(31 * p[3], p[0])), f = sea.at(k, px, R(4.5, 9)), L = f.h / 9; if (f.ph < 2.1) continue; if (Math.random() < .6) puff(px, f.y, f.z, R(-2, 2), R(1, 6), R(-3, 6), R(.8, 1.9) * L, R(1.6, 3.2), R(1, 2.4), mist, R(.10, .28)); else puff(px, f.y + .3, f.z, R(-4, 4), R(3, 8), R(-2, 7), R(.05, .15), 0, R(.6, 1.2), white, R(.5, .9), FLECK); }
         }
       }
     }
@@ -239,7 +239,8 @@
     let off = V.add(V.mul(D, -far), V.add(V.mul(cam.n, 2.7), [0, 1.5 - .5 * cam.air, 0])), at = V.add(V.mul(D, 5), V.add(V.mul(F, 3.5), [0, .9, 0]));
     if (state === 'menu' && innerWidth < innerHeight) at = V.add(at, [0, 3.4, 0]); // on a tall screen the rider sits below the list
     if (cam.tube > .002) { // inside, just behind, looking out at the light
-      const s = Math.cos(sim.a) > 0 ? 1 : -1, t = ss(0, 1, cam.tube), z0 = f.zc - sim.z; off = V.mix(off, [-5.4 * s, .43 * f.h - cam.fy, z0 + .40 * f.h], t); at = V.mix(at, [9 * s, .36 * f.h - cam.fy, z0 + .34 * f.h], t);
+      const s = Math.cos(sim.a) > 0 ? 1 : -1, t = ss(0, 1, cam.tube), z0 = f.zc - sim.z, near = Math.min(1, 11 / f.h); // in a giant, stay by the rider rather than out in the middle of the room
+      off = V.mix(off, [-5.4 * s, (.43 * f.h - cam.fy) * near, (z0 + .40 * f.h) * near], t); at = V.mix(at, [9 * s, (.36 * f.h - cam.fy) * near, (z0 + .34 * f.h) * near], t);
     }
     cam.o = V.mix(cam.o, off, k(5.5)); cam.l = V.mix(cam.l, at, k(6));
     const focus = [sim.x, cam.fy, sim.z]; let p = V.add(focus, cam.o);
@@ -273,7 +274,13 @@
       case 'bump': burst(at, 60, .8, 6); fx.shake = .6; break;
       case 'fall': ripple(1.2); burst(at, 130, 1.1, 20); fx.shake = .8; fx.wash = Math.max(fx.wash, .6); if (state === 'ride') toast(e.why, 0, 'bad'); break;
       case 'up': who.off = [0, 0, 0]; fx.wet = Math.max(fx.wet, .7); break;
-      case 'trick': if (state === 'ride') toast(e.name, e.pts, e.name === 'Stack lit' ? 'lamp big' : e.pts > 1200 ? 'big' : ''); break;
+      case 'trick': if (e.name !== 'Stack lit' && who.lampPos) { // what a trick earns flies into the lamp, allowing for a mote's drag (.7) and fall (5.5)
+        const p = who.lampPos, F = sim.mode === 'air' ? [sim.vx, sim.vy, sim.vz] : V.mul(sim.fwd(), sim.v);
+        for (let i = 0; i < 10 + e.power * 2; i++) { const a = R(0, 6.283), b = R(-.5, 1.4), r = R(1.4, 3.2), t = R(.25, .55), q = (1 - Math.exp(-.7 * t)) / .7, d = [Math.cos(a) * Math.cos(b) * r, Math.sin(b) * r, Math.sin(a) * Math.cos(b) * r]; puff(p[0] + d[0], p[1] + d[1], p[2] + d[2], (F[0] * t - d[0]) / q, (F[1] * t - d[1] + 5.5 / .7 * (t - q)) / q, (F[2] * t - d[2]) / q, R(.03, .07), 0, t, look.c.lamp, R(1.4, 2.6), MOTE); }
+      }
+      if (state === 'ride') { // the gauge kicks and glows, harder for more
+        hud.gauge.style.setProperty('--fed', (1 + Math.min(e.power, 45) / 150).toFixed(2)); hud.gauge.classList.remove('fed'); void hud.gauge.getBoundingClientRect(); hud.gauge.classList.add('fed'); toast(e.name, e.pts, e.name === 'Stack lit' ? 'lamp big' : e.pts > 1200 ? 'big' : '');
+      } break;
     }
   }
 

@@ -36,13 +36,13 @@ float aurora(vec3 d){
 `;
   const WAVE = `
 uniform highp sampler2D uProf;
-uniform float uB,uRowZ,uLX,uShift,uH,uLow,uL,uChop,uJ0,uFlat,uSeaT; uniform vec4 uCells[20];
+uniform float uB,uRowZ,uLX,uShift,uLow,uChop,uJ0,uFlat,uSeaT; uniform vec4 uCells[20];
 float phaseAt(float w){return ${REST}+${1 - REST}*ss(85.,12.,w)+ss(12.,-5.,w)+.5*ss(-5.,-27.,w)+.5*ss(-27.,-46.,w);}
 void local(float x,out float ph,out float h,out float w,out float gate){
   float j=floor((x-uShift)/uLX); vec4 c=uCells[clamp(int(j-uJ0),0,19)];
   float dx=x-((j+.5)*uLX+uShift), q=min(abs(dx)/(uLX*.5),1.);
-  w=(sqrt(dx*dx+144.)-12.-c.x)/uL; gate=c.z*(1.-ss(.72,1.,q));
-  ph=${REST}+(phaseAt(w)-${REST})*gate; h=uLow+(uH-uLow)*c.y*(1.-ss(.35,1.,q));
+  w=(sqrt(dx*dx+144.)-12.-c.x)/c.w; gate=c.z*(1.-ss(.80,1.,q));
+  ph=${REST}+(phaseAt(w)-${REST})*gate; h=uLow+c.y*(1.-ss(.40,1.,q));
 }
 vec4 prof(float ph,float s){
   float a=clamp(ph/3.,0.,1.)*${PN - 1}.,b=clamp(s/16.,0.,1.)*${SN - 1}.;
@@ -51,10 +51,14 @@ vec4 prof(float ph,float s){
   return mix(mix(texelFetch(uProf,i,0),texelFetch(uProf,i+ivec2(1,0),0),g),
              mix(texelFetch(uProf,i+ivec2(0,1),0),texelFetch(uProf,i+ivec2(1,1),0),g),f);
 }
+float fit(float z,float X){ // see Sea.fit
+  float a=z<0.?.5:1.3, reach=z<0.?3.5:1.6, u=abs(z)-a, over=a+reach-X;
+  return u<=0.||over<=0.?z:sign(z)*(a+u-over*(u/reach)*(u/reach));
+}
 vec4 wavePos(float x,float s,float ph,float h){ // xyz + distance along the water
-  s=clamp(s,0.,16.); vec4 p=prof(ph,s);
-  float z=s<1.?mix(-uB,-4.*h,s):s>15.?mix(2.9*h,uB,s-15.):p.x*h;
-  float q=s>15.?-z:mix(-z,(p.z-p.w)*h,ss(1.,5.,s));
+  s=clamp(s,0.,16.); vec4 p=prof(ph,s); float X=.95*uB/h;
+  float z=s<1.?mix(-uB,fit(-4.,X)*h,s):s>15.?mix(fit(2.9,X)*h,uB,s-15.):fit(p.x,X)*h;
+  float q=mix(-z,(p.z-p.w)*h,ss(1.,5.,s)*ss(15.,14.,s));
   float zz=z+uRowZ,t=uSeaT,far=1.-ss(90.,420.,length(vec2(x,zz)-uCam.xz));
   float y=p.y*h+far*uChop*(.10*sin(.55*x+1.1*t)+.07*sin(.9*zz-.35*x+1.7*t)+.04*sin(1.7*x+1.3*zz+2.3*t));
   y+=(ss(4.,1.,s)+ss(13.5,15.5,s))*.38*(sin(.052*zz+.013*x+.35*t)+.6*sin(.031*zz-.027*x+.27*t+1.));

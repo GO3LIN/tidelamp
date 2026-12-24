@@ -17,7 +17,9 @@ Raw WebGL2 and Web Audio. No engine, no libraries, no assets, no build step.
 | Slow down, to let a tube form around you | ↓ or S | left thumb down | B or LT |
 | Pause, restart, mute | Esc, R, M | Pause button | |
 
-Embers, tricks and tube time fill the lamp. Lighting a stack fills it completely.
+Embers, tricks and tube time fill the lamp, and the harder the trick the more it gives. Lighting a stack fills it
+completely. Waves change size every time they rise, and about one in ten is huge: bring speed or a full lamp to
+fly off the top. The bigger the wave, the longer its tube.
 
 ## Files
 

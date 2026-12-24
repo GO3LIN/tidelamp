@@ -4,11 +4,11 @@
   const { Sea, DRIFT, hash, ss, lerp, clamp } = (typeof module !== 'undefined' && module.exports) ? require('./wave.js') : root.TL;
 
   const LEVELS = [
-    { id: 'glasswater', name: 'Glasswater', note: 'Blue hour. Long clean lines.', H: [5.5, 8.5], gap: 105, chop: 0.5, stacks: 0.42,
+    { id: 'glasswater', name: 'Glasswater', note: 'Blue hour. Long clean lines.', H: [4, 9], huge: 16, gap: 105, chop: 0.5, stacks: 0.42,
       marks: [['lit', 5, 'Light 5 stacks'], ['waves', 30, 'Cross 30 waves'], ['tube', 2, '2 s in the tube']] },
-    { id: 'stackyard', name: 'Stackyard', note: 'Basalt everywhere, amber water.', H: [7, 11], gap: 122, chop: 0.8, stacks: 0.75,
+    { id: 'stackyard', name: 'Stackyard', note: 'Basalt everywhere, amber water.', H: [5, 12], huge: 20, gap: 122, chop: 0.8, stacks: 0.75,
       marks: [['lit', 15, 'Light 15 stacks'], ['airBest', 540, 'Land a 540'], ['tube', 4, '4 s in the tube']] },
-    { id: 'moonpull', name: 'Moonpull', note: 'Eclipse. The whole sea stands up.', H: [9.5, 14], gap: 146, chop: 1.1, stacks: 0.5,
+    { id: 'moonpull', name: 'Moonpull', note: 'Eclipse. The whole sea stands up.', H: [7, 15], huge: 26, gap: 146, chop: 1.1, stacks: 0.5,
       marks: [['kmh', 170, 'Reach 170 km/h'], ['airBest', 900, 'Land a 900'], ['score', 100000, 'Score 100,000']] },
   ];
 
@@ -41,9 +41,10 @@
     sync() { const f = this.surf = this.sea.at(this.k, this.x, this.s); this.y = f.y; this.z = f.z; return f; }
     fwd() { const f = this.surf, c = Math.cos(this.a), n = Math.sin(this.a); return [c, n * f.ty, n * f.tz]; }
     emit(type, data) { this.events.push(Object.assign({ type }, data)); }
-    trick(name, pts) {
-      pts = Math.round(pts * this.mult); this.score += pts; this.emit('trick', { name, pts, mult: this.mult });
-      this.mult = Math.min(10, this.mult + 0.5); this.chainT = 6; this.glow = Math.min(100, this.glow + 5);
+    // power is what it puts in the lamp, as a share of a full one; the multiplier only counts for score
+    trick(name, pts, power) {
+      pts = Math.round(pts * this.mult); this.score += pts; this.emit('trick', { name, pts, mult: this.mult, power });
+      this.mult = Math.min(10, this.mult + 0.5); this.chainT = 6; this.glow = Math.min(100, this.glow + power);
     }
 
     step(dt, inp) {
@@ -75,9 +76,13 @@
       if (this.popT > 0) this.popT -= dt; else this.pop = 0;
 
       const climb = Math.sin(this.a) * f.ty, foam = f.ph > 2.3 && this.s < 14.5 && this.s > 3;
-      const cruise = this.inTube ? f.peel + 1 : foam ? 15 : inp.stall ? 7 : CRUISE;
-      let acc = -G * climb + (this.v < cruise ? (cruise - this.v) * 0.75 : -(this.v - cruise) * (inp.stall ? 1.1 : this.inTube || foam ? 0.8 : 0.085));
-      acc -= Math.abs(this.turn) * 0.045 * this.v;
+      // in a tube, barely outrun the break, least of all on a big wave: the wave decides how long it lasts.
+      // It is speed along the wave that counts, so steering up or down the wall must not cost any.
+      const cruise = this.inTube ? (f.peel + Math.max(0.3, 0.84 - 0.28 * f.L)) / Math.max(0.5, Math.abs(Math.cos(this.a))) : foam ? 15 : inp.stall ? 7 : CRUISE;
+      // the sea carries a rider up its usual waves; a giant has to be climbed on speed or lamp
+      const push = climb > 0.15 && !this.inTube ? Math.pow(Math.min(1, this.level.H[1] / f.h), 3) : 1;
+      let acc = -G * climb + (this.v < cruise ? (cruise - this.v) * 0.75 * push : -(this.v - cruise) * (inp.stall ? 1.1 : this.inTube ? 1.6 : foam ? 0.8 : 0.085));
+      if (!this.inTube) acc -= Math.abs(this.turn) * 0.045 * this.v;
       if (this.boost > 0) { const b = Math.min(this.boost, dt / 0.25); acc += b * 6 / dt; this.boost -= b; }
       if (this.flaring(dt, inp)) acc += 19;
       this.v = clamp(this.v + acc * dt, 4, TOP);
@@ -113,7 +118,7 @@
       this.tube();
 
       // hard turns high on the wave
-      if (this.s > 5.5 && this.s < 11 && this.v > 14 && Math.abs(this.turn) > 0.6) { this.carve += Math.abs(this.turn) * dt * 2; if (this.carve > 1.1) { this.carve = -1.5; this.trick('Top turn', 120 + this.v * 7); this.emit('snap', { power: this.v / 26 }); } }
+      if (this.s > 5.5 && this.s < 11 && this.v > 14 && Math.abs(this.turn) > 0.6) { this.carve += Math.abs(this.turn) * dt * 2; if (this.carve > 1.1) { this.carve = -1.5; this.trick('Top turn', 120 + this.v * 7, 8); this.emit('snap', { power: this.v / 26 }); } }
       else this.carve += (0 - this.carve) * Math.min(1, dt * 2);
       if (steepZ > 0.5 && this.v > 30) this.score += 40 * this.mult * dt;
     }
@@ -127,7 +132,7 @@
       } else if (this.inTube && (f.ph < 1.58 || this.s >= 14.35)) { this.inTube = false; this.endTube(true); }
     }
     dtTube() { const d = this.t - (this.tubeAt || 0); this.tubeAt = this.t; const k = d > 0.1 ? 0 : d; this.tubeT += k; this.glow = Math.min(100, this.glow + 14 * k); return k; }
-    endTube(clean) { if (clean && this.tubeT > 0.5) this.trick(this.tubeT > 3 ? 'Long dark' : 'Through the curtain', 300 + this.tubeT * 380); this.emit('tubeOut', { time: clean ? this.tubeT : 0 }); this.tubeT = 0; }
+    endTube(clean) { if (clean && this.tubeT > 0.5) this.trick(this.tubeT > 3 ? 'Long dark' : 'Through the curtain', 300 + this.tubeT * 380, 10); this.emit('tubeOut', { time: clean ? this.tubeT : 0 }); this.tubeT = 0; }
 
     launch(up, lip) {
       const from = [this.x, this.y, this.z], f = this.surf, n = Math.sin(this.a), pop = Math.max(this.pop, this.charge) * 4.5;
@@ -171,7 +176,8 @@
       if (!small) {
         this.stats.airs++; this.stats.airBest = Math.max(this.stats.airBest, spins + flips * 360);
         const parts = []; if (flips) parts.push(flips > 1 ? (flips > 2 ? 'Triple' : 'Double') + ' tumble' : 'Tumble'); if (spins) parts.push('' + spins); if (this.grab > 0.4) parts.push('lamp hold');
-        if (parts.length || rise > 4) this.trick(parts.length ? parts.join(' + ') : rise > 12 ? 'Moonshot' : 'Float', rise * 18 + this.airT * 60 + spins * 1.6 + flips * 700 + Math.min(this.grab, 1.5) * 240);
+        if (parts.length || rise > 4) this.trick(parts.length ? parts.join(' + ') : rise > 12 ? 'Moonshot' : 'Float', rise * 18 + this.airT * 60 + spins * 1.6 + flips * 700 + Math.min(this.grab, 1.5) * 240,
+          Math.min(45, 6 + Math.min(rise * 0.35, 8) + spins / 30 + flips * 14 + Math.min(this.grab, 1.5) * 4));
       }
       this.yaw = this.flip = 0;
     }
@@ -209,7 +215,7 @@
       this.survey(false);
       for (const s of this.stacks) {
         const dx = this.x - s.x, dz = this.z - (s.zw - this.drift), d = Math.hypot(dx, dz); if (d > s.r + 26) continue;
-        if (!s.lit && this.mode !== 'down') { s.lit = true; this.lit.add(s.id); this.stats.lit++; this.glow = 100; this.trick('Stack lit', 800); this.emit('lit', { pos: this.lampPos(s) }); }
+        if (!s.lit && this.mode !== 'down') { s.lit = true; this.lit.add(s.id); this.stats.lit++; this.trick('Stack lit', 800, 100); this.emit('lit', { pos: this.lampPos(s) }); }
         if (d < s.r + 1 && this.y < s.h + 2 && this.mode !== 'down') { // glance off the rock rather than end the ride
           const px = dx / (d || 1), pz = dz / (d || 1), c = Math.cos(this.a), n = Math.sin(this.a), dot = c * px + n * pz;
           if (dot < 0) { this.a = Math.atan2(n - 1.7 * dot * pz, c - 1.7 * dot * px); this.v *= 0.8; if (this.mode === 'air') { const e = this.vx * px + this.vz * pz; this.vx -= 1.7 * e * px; this.vz -= 1.7 * e * pz; } this.emit('bump'); }

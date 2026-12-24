@@ -80,33 +80,36 @@
     h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; h = Math.imul(h, 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
   }
 
-  const LX = 420;      // length of one peak along a row
+  const LX = 560;      // length of one peak along a row
   const REST = 0.6;    // shape of a row between its peaks: a clean, rideable swell
   const DRIFT = 5;     // the rows are our frame of reference: water and rock slide past at this speed
 
   // Rows run along x and roll towards +z, one every 2B metres. Along each row, peaks swell up,
   // break outwards in both directions, collapse, and rise again.
   class Sea {
-    constructor(opt, seed) { this.lo = opt.H[0]; this.hi = opt.H[1]; this.B = opt.gap / 2; this.chop = opt.chop; this.seed = seed | 0; this.t = 0; this.rows = new Map(); }
+    constructor(opt, seed) { this.lo = opt.H[0]; this.hi = opt.H[1]; this.huge = opt.huge; this.B = opt.gap / 2; this.chop = opt.chop; this.seed = seed | 0; this.t = 0; this.rows = new Map(); }
     row(k) {
       let r = this.rows.get(k);
       if (!r) {
         if (this.rows.size > 400) this.rows.clear();
-        const H = lerp(this.lo, this.hi, hash(k, 1, this.seed)); r = { k, H, low: H * 0.52, shift: hash(k, 2, this.seed) * LX, z: k * 2 * this.B, L: H / 9 }; this.rows.set(k, r);
+        r = { k, low: this.lo * lerp(0.65, 0.95, hash(k, 1, this.seed)), shift: hash(k, 2, this.seed) * LX, z: k * 2 * this.B }; this.rows.set(k, r);
       }
       return r;
     }
-    // [R half-width of the broken part, height 0..1, 1 while the breaking shape applies]
+    // Each time a peak rises it is a new wave: mostly small or middling, now and then a giant. Bigger
+    // waves start wider, peel further and stand longer, which is what makes their tubes last.
+    // [R half-width of the broken part, metres above the row's low, 1 while the breaking shape applies,
+    //  L metres along the row per unit of w, peel speed, size]. The shader takes the first four.
     peak(k, j) {
-      const s = this.seed, T = 25 + 9 * hash(k, j, s + 11), c = this.t / T + hash(k, j, s + 12), f = c - Math.floor(c);
-      const size = 0.72 + 0.28 * hash(k, j, s + 13), breaks = hash(k, j, s + 14) < 0.62;
-      const up = ss(0, 0.28, f) * (1 - ss(0.80, 0.93, f));
-      return [breaks ? lerp(-45, 120, clamp((f - 0.22) / 0.58, 0, 1)) : -45, -0.85 + (0.85 + size) * up, ss(0, 0.02, f) * (1 - ss(0.94, 0.97, f)), breaks ? 165 / (0.58 * T) : 0];
+      const s = this.seed, low = this.row(k).low, T = 36 + 8 * hash(k, j, s + 11), c = this.t / T + hash(k, j, s + 12), n = Math.floor(c), f = c - n, roll = s + 13 + n * 101;
+      const u = hash(k, j, roll), huge = u < 0.1, size = huge ? this.huge * (0.92 + 1.6 * u) : lerp(this.lo, this.hi, Math.pow((u - 0.1) / 0.9, 1.5));
+      const L = size / 9, g = ss(4, 18, size), breaks = huge || hash(k, j, roll + 1) < 0.62, from = -14 - 16 * L, to = lerp(135, 220, g), end = lerp(0.62, 0.86, g), up = ss(0, 0.26, f) * (1 - ss(end, end + 0.11, f));
+      return [breaks ? lerp(from, to, clamp((f - 0.18) / (end - 0.18), 0, 1)) : from, lerp(-0.8 * low, size - low, up), ss(0, 0.08, f) * (1 - ss(0.95, 0.98, f)), L, breaks ? (to - from) / ((end - 0.18) * T) : 0, size];
     }
     local(k, x) {
       const r = this.row(k), j = Math.floor((x - r.shift) / LX), p = this.peak(k, j), dx = x - ((j + 0.5) * LX + r.shift);
-      const q = Math.min(1, Math.abs(dx) / (LX / 2)), w = (Math.sqrt(dx * dx + 144) - 12 - p[0]) / r.L;
-      return { r, dx, w, peel: p[3], ph: REST + (phaseAt(w) - REST) * p[2] * (1 - ss(0.72, 1, q)), h: r.low + (r.H - r.low) * p[1] * (1 - ss(0.35, 1, q)) };
+      const q = Math.min(1, Math.abs(dx) / (LX / 2)), w = (Math.sqrt(dx * dx + 144) - 12 - p[0]) / p[3];
+      return { r, dx, w, L: p[3], peel: p[4], ph: REST + (phaseAt(w) - REST) * p[2] * (1 - ss(0.80, 1, q)), h: r.low + p[1] * (1 - ss(0.40, 1, q)) };
     }
     raw(ph, s, o3) {
       const a = clamp(ph / 3, 0, 1) * (PN - 1), b = clamp(s / SEG, 0, 1) * (SN - 1);
@@ -114,11 +117,17 @@
       for (let n = 0; n < 4; n++) o3[n] = lerp(lerp(TABLE[o + n], TABLE[o + 4 + n], g), lerp(TABLE[q + n], TABLE[q + 4 + n], g), f);
       return o3;
     }
+    // Rows keep their distance, so a wave too big for its row stands steeper instead of wider: the foot of
+    // each slope is drawn in, more the further out it lies. X is the room there is, in wave heights.
+    fit(z, X) {
+      const a = z < 0 ? 0.5 : 1.3, reach = z < 0 ? 3.5 : 1.6, u = Math.abs(z) - a, over = a + reach - X;
+      return u <= 0 || over <= 0 ? z : Math.sign(z) * (a + u - over * (u / reach) * (u / reach));
+    }
     // [z from the row's centre, y, q]. q is distance along the water, continuous from row to row.
     pt(l, s, out) {
-      s = clamp(s, 0, SEG); const o = this.raw(l.ph, s, out || [0, 0, 0, 0]), h = l.h, B = this.B;
-      const z = s < 1 ? lerp(-B, -4 * h, s) : s > 15 ? lerp(2.9 * h, B, s - 15) : o[0] * h;
-      const q = s > 15 ? -z : lerp(-z, (o[2] - o[3]) * h, ss(1, 5, s));
+      s = clamp(s, 0, SEG); const o = this.raw(l.ph, s, out || [0, 0, 0, 0]), h = l.h, B = this.B, X = 0.95 * B / h;
+      const z = s < 1 ? lerp(-B, this.fit(-4, X) * h, s) : s > 15 ? lerp(this.fit(2.9, X) * h, B, s - 15) : this.fit(o[0], X) * h;
+      const q = lerp(-z, (o[2] - o[3]) * h, ss(1, 5, s) * ss(15, 14, s));
       o[0] = z; o[1] *= h; o[2] = q; return o;
     }
     ripple(x, z, s) {
@@ -131,7 +140,7 @@
       const l = this.local(k, x), s0 = clamp(s - 0.06, 0, SEG), s1 = clamp(s + 0.06, 0, SEG), a = this.pt(l, s0), b = this.pt(l, s1), c = this.pt(l, s);
       let tz = b[0] - a[0], ty = b[1] - a[1]; const len = Math.hypot(tz, ty) || 1e-6; tz /= len; ty /= len;
       const z = c[0] + l.r.z;
-      return { ph: l.ph, h: l.h, w: l.w, L: l.r.L, peel: l.peel, side: l.dx < 0 ? -1 : 1, zc: l.r.z, z, y: c[1] + this.ripple(x, z, s), flat: c[1],
+      return { ph: l.ph, h: l.h, w: l.w, L: l.L, peel: l.peel, side: l.dx < 0 ? -1 : 1, zc: l.r.z, z, y: c[1] + this.ripple(x, z, s), flat: c[1],
         m: c[2] - l.r.z,                       // material coordinate for wakes and texture
         tz, ty, nz: -ty, ny: tz,               // tangent (towards +s) and normal in the z,y plane
         metres: len / (s1 - s0) };

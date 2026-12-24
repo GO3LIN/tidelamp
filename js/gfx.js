@@ -200,8 +200,8 @@
       // nearest first, so hidden rows cost little
       for (let i = 0; i <= N * 2; i++) {
         const d = i & 1 ? (i + 1) >> 1 : -(i >> 1), k = k0 + d, r = sea.row(k), m = this.lod[Math.abs(d) <= 1 ? 0 : Math.abs(d) <= 3 ? 1 : 2], j0 = Math.floor((x - r.shift) / LX) - 9;
-        for (let j = 0; j < 20; j++) cells.set(sea.peak(k, j0 + j), j * 4);
-        put(m, { uFlat: 0, uGridX: Math.round(x / m.step) * m.step, uRowZ: r.z, uShift: r.shift, uH: r.H, uLow: r.low, uL: r.L, uJ0: j0, uCells: cells });
+        for (let j = 0; j < 20; j++) { const p = sea.peak(k, j0 + j); for (let i = 0; i < 4; i++) cells[j * 4 + i] = p[i]; }
+        put(m, { uFlat: 0, uGridX: Math.round(x / m.step) * m.step, uRowZ: r.z, uShift: r.shift, uLow: r.low, uJ0: j0, uCells: cells });
       }
       for (const s of [-1, 1]) put(this.lod[2], { uFlat: s, uGridX: x, uRowZ: (k0 + s * N) * 2 * sea.B + s * sea.B });
     }

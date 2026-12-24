@@ -59,7 +59,8 @@ body[data-state=ride] #hud{opacity:1}body.paused #hud{opacity:.25}
 #gauge{left:var(--pad);bottom:calc(var(--pad)*.7);width:62px;height:132px;overflow:visible;transform-origin:50% 0;filter:drop-shadow(0 1px 8px rgba(5,6,20,.6))}
 #gauge .frame{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}#gauge .thin{stroke-width:1.4;opacity:.55}#gauge .cap{fill:var(--ink)}#gauge .glass{fill:rgba(5,7,22,.5)}
 #glowfill{transform-box:fill-box;transform-origin:bottom}
-#gauge .halo{fill:url(#haloG);opacity:0;transition:opacity .35s}#gauge.hot .halo{opacity:1}
+#gauge .halo{fill:url(#haloG);opacity:0;transition:opacity .35s}#gauge.hot .halo{opacity:1}#gauge.fed{transform-origin:50% 100%;animation:fed .45s cubic-bezier(.2,1.6,.4,1)}#gauge.fed .halo{animation:halo .9s ease-out}
+@keyframes fed{from{transform:scale(var(--fed,1.1))}}@keyframes halo{from{opacity:1}}
 .lit{left:calc(var(--pad) + 80px);bottom:calc(var(--pad)*.7);font-size:15px}.lit b{font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.02em;margin-right:6px;font-variant-numeric:tabular-nums}
 #seek{left:0;top:0;transition:opacity .3s;font-size:15px;font-variant-numeric:tabular-nums}#seek span{position:absolute;white-space:nowrap;transform:translate(-50%,14px)}#seek:before{content:"";position:absolute;width:12px;height:12px;margin:-8px;border:2px solid var(--glow);transform:rotate(45deg);box-shadow:0 0 12px var(--glow)}
 #toasts{left:var(--pad);top:calc(var(--pad)*.7 + clamp(48px,6vw,78px));display:flex;flex-direction:column;align-items:flex-start;gap:4px}
@@ -77,7 +78,7 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
 .row{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
 @media (max-height:640px){#mark{width:min(300px,50vw)}.keys,.tag{display:none}#levels button{padding-top:7px;padding-bottom:7px}#gauge{width:42px;height:90px}.lit{left:calc(var(--pad) + 56px)}}
 @media (max-width:640px){#hint{top:19%;width:84vw}#mark{width:62vw}.top{gap:12px}#menu{background:linear-gradient(rgba(5,7,22,.55),rgba(5,7,22,.45) 70%,rgba(5,7,22,.7))}.keys{display:none}.foot{gap:18px 28px}}
-@media (prefers-reduced-motion:reduce){#mark .flame,#mark path:not(.flame),#mult.up{animation:none}.toast{animation-name:fade}@keyframes fade{0%,100%{opacity:0}10%,80%{opacity:1}}}
+@media (prefers-reduced-motion:reduce){#mark .flame,#mark path:not(.flame),#mult.up,#gauge.fed,#gauge.fed .halo{animation:none}.toast{animation-name:fade}@keyframes fade{0%,100%{opacity:0}10%,80%{opacity:1}}}
 </style>
 </head>
 <body data-state="menu">
@@ -138,11 +139,11 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   <p id="failWhy"></p><p>Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.</p>
 </section>
 
-<script src="js/wave.js?v=3"></script>
-<script src="js/sim.js?v=3"></script>
-<script src="js/shaders.js?v=3"></script>
-<script src="js/gfx.js?v=3"></script>
-<script src="js/audio.js?v=3"></script>
-<script src="js/main.js?v=3"></script>
+<script src="js/wave.js?v=4"></script>
+<script src="js/sim.js?v=4"></script>
+<script src="js/shaders.js?v=4"></script>
+<script src="js/gfx.js?v=4"></script>
+<script src="js/audio.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
 </body>
 </html>
