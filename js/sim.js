@@ -14,7 +14,9 @@
     { id: 'bluewater', name: 'Bluewater', note: 'Daylight. Clear water, giants only.', H: [15, 25], huge: 32, gap: 210, chop: 0.45, stacks: 0.42, rise: 20, cruise: 30,
       marks: [['lit', 5, 'Light 5 stacks'], ['tube', 15, '15 s in the tube'], ['score', 100000, 'Score 100,000']] },
     // the storm that rooms ride in; it is not on the list of seas to ride alone
-    { id: 'unchained', name: 'Unchained', note: 'The storm. Five minutes, everyone at once.', room: true, H: [18, 30], huge: 40, gap: 250, chop: 1.15, stacks: 0.42, rise: 27, cruise: 28, marks: [] },
+    { id: 'unchained', name: 'Unchained', note: 'The storm. Five minutes, everyone at once.', room: true, H: [16, 30], huge: 40, gap: 250, chop: 1.15, stacks: 0.42, rise: 27, cruise: 28, marks: [],
+      // a minute each of the five above. Only what may change under a rider: the size of waves yet to rise, and the chop
+      seas: [{ lo: 16, hi: 23, huge: 31, chop: 0.5 }, { lo: 17, hi: 25, huge: 34, chop: 0.8 }, { lo: 18, hi: 27, huge: 36, chop: 1.05 }, { lo: 17, hi: 27, huge: 36, chop: 0.45 }, { lo: 20, hi: 32, huge: 42, chop: 1.2 }] },
   ];
 
   const PI = Math.PI, TAU = PI * 2;
@@ -32,7 +34,7 @@
     // at: { t, x, k } joins a sea that is already running, somewhere other than its middle
     constructor(levelIndex, seed, at) {
       this.level = LEVELS[levelIndex]; this.levelIndex = levelIndex; this.seed = seed === undefined ? (Math.random() * 1e6) | 0 : seed;
-      this.rand = rng(this.seed); this.sea = new Sea(this.level, this.seed); this.t = this.sea.t = (at && at.t) || 0; this.events = [];
+      this.rand = rng(this.seed); this.sea = new Sea(this.level, this.seed); this.sea.loop = !!(at && at.loop); this.t = this.sea.t = (at && at.t) || 0; this.events = [];
       this.score = 0; this.mult = 1; this.chainT = 0; this.glow = 45;
       this.stats = { dist: 0, waves: 0, lit: 0, tube: 0, airBest: 0, airs: 0, embers: 0, kmh: 0, score: 0 };
       this.embers = []; this.rush = []; this.stacks = []; this.lit = new Set(); this.stance = 0;

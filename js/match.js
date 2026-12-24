@@ -146,8 +146,8 @@
     table() { return this.room.crew().map(q => { const me = q.id === this.room.me.id, g = this.ghosts.get(q.id); return { ...q, me, score: this.finals.get(q.id) ?? (me ? this.mine.score : g ? g.score : 0), away: !me && !this.finals.has(q.id) && !(g && this.seaT - g.t < 4) }; }).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)); }
     // Where to put a rider in this round: in a line at the start, or beside somebody if it is already under way.
     spawn() {
-      const t = this.seaT, C = this.room.crew(), i = Math.max(0, C.findIndex(q => q.id === this.room.me.id)); if (t < 8) return { t, x: (i - (C.length - 1) / 2) * 6, k: 0 };
-      for (const q of C) { const g = this.ghosts.get(q.id), s = g && g.snaps[g.snaps.length - 1]; if (s && t - s.t < 5) return { t, x: s.x + 7, k: Math.floor(s.S / 16) }; } return this.near ? { t, x: this.near.x + 7, k: this.near.k } : { t, x: 0, k: 0 };
+      const loop = this.round.warm, t = this.seaT, C = this.room.crew(), i = Math.max(0, C.findIndex(q => q.id === this.room.me.id)); if (t < 8) return { t, loop, x: (i - (C.length - 1) / 2) * 6, k: 0 };
+      for (const q of C) { const g = this.ghosts.get(q.id), s = g && g.snaps[g.snaps.length - 1]; if (s && t - s.t < 5) return { t, loop, x: s.x + 7, k: Math.floor(s.S / 16) }; } return this.near ? { t, loop, x: this.near.x + 7, k: this.near.k } : { t, loop, x: 0, k: 0 };
     }
 
     // ----- hearing from the others; nothing in here may be trusted to be well formed -----

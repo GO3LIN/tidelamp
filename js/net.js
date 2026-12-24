@@ -76,9 +76,10 @@
   // on(type, detail): join {id}, leave {id}, msg {from, m}, crew, full, settled, lost (no tracker answers), error
   class Room {
     constructor(o) {
-      this.code = o.code; this.max = o.max || 8; this.on = o.on; this.ice = o.ice; this.RTC = o.RTC || root.RTCPeerConnection; this.WS = o.WS || root.WebSocket; this.clean = o.clean || (s => String(s).slice(0, 14)); this.colors = o.colors || 8; this.creates = !!o.create; this.waits = !!o.waits; // invited: never opens the room alone
+      this.code = o.code; this.max = o.max || 8; this.on = o.on; this.ice = o.ice; this.RTC = o.RTC || root.RTCPeerConnection; this.WS = o.WS || root.WebSocket; this.clean = o.clean || (s => String(s).slice(0, 14)); this.fit = o.fit || (() => null); // fit: what a rider says they wear, made safe
+      this.wear = o.wear || null; this.colors = o.colors || 8; this.creates = !!o.create; this.waits = !!o.waits; // invited: never opens the room alone
       this.pace = Object.assign({ tick: 1000, gather: 2500, offer: 25000, lonely: 15000, settle: 5000, mesh: 2000, call: 12000, carry: 5000, silent: 12000, drop: 25000 }, o.pace); this.time = () => performance.now();
-      this.me = { id: newId(), name: this.clean(o.name), joined: 0, color: Math.random() * this.colors | 0 }; this.peers = new Map(); this.links = new Set(); this.wants = new Map(); this.no = new Map(); this.trackers = []; this.gone = false; this.urls = o.trackers || TRACKERS; this.at = this.time();
+      this.me = { id: newId(), name: this.clean(o.name), joined: 0, color: Math.random() * this.colors | 0, wear: this.fit(this.wear) }; this.peers = new Map(); this.links = new Set(); this.wants = new Map(); this.no = new Map(); this.trackers = []; this.gone = false; this.urls = o.trackers || TRACKERS; this.at = this.time();
     }
     async start() {
       this.lock = await lockOf(this.code); if (this.gone) return; if (this.creates) this.settle();
@@ -87,7 +88,7 @@
     leave() { if (this.gone) return; for (const l of this.links) l.send({ t: 'bye' }); this.gone = true; clearInterval(this.timer); for (const t of this.trackers) t.shut(); const all = [...this.links]; setTimeout(() => { for (const l of all) l.close(); }, 150); this.peers.clear(); }
 
     // ----- who is here -----
-    crew() { return [this.me, ...this.peers.values()].map(p => ({ id: p.id, name: p.name, joined: p.joined, color: p.color })).sort((a, b) => (a.joined || 1e9) - (b.joined || 1e9) || (a.id < b.id ? -1 : 1)); }
+    crew() { return [this.me, ...this.peers.values()].map(p => ({ id: p.id, name: p.name, joined: p.joined, color: p.color, wear: p.wear })).sort((a, b) => (a.joined || 1e9) - (b.joined || 1e9) || (a.id < b.id ? -1 : 1)); }
     direct(id) { const p = this.peers.get(id); return p && p.link ? p.link : null; }
     settle() { // take a place in the order of arrival, and a colour nobody has
       let top = 0; const taken = new Set(); for (const p of this.peers.values()) { top = Math.max(top, p.joined); taken.add(p.color); for (const q of p.links.values()) top = Math.max(top, q.joined); }
@@ -95,7 +96,7 @@
     }
     recolor() { const first = q => q.joined && (q.joined < this.me.joined || (q.joined === this.me.joined && q.id < this.me.id)), taken = new Set([...this.peers.values()].map(p => p.color)), clash = [...this.peers.values()].some(p => p.color === this.me.color && (first(p) || !this.me.joined)); if (!clash) return false; for (let c = 0; c < this.colors; c++) if (!taken.has(c)) { this.me.color = c; return true; } return false; }
     get age() { return this.me.joined ? (this.time() - this.since) / 1000 : -1; }
-    card(t) { return { t, id: this.me.id, name: this.me.name, joined: this.me.joined, color: this.me.color, age: this.age, links: [...this.peers.values()].filter(p => p.link).map(p => [p.id, p.name, p.joined, p.color]) }; }
+    card(t) { return { t, id: this.me.id, name: this.me.name, joined: this.me.joined, color: this.me.color, wear: this.wear, age: this.age, links: [...this.peers.values()].filter(p => p.link).map(p => [p.id, p.name, p.joined, p.color, p.says]) }; }
     tell() { this.told = this.time(); const s = JSON.stringify(this.card('mesh')); for (const p of this.peers.values()) if (p.link) p.link.send(s); }
 
     // ----- lines -----
@@ -136,15 +137,15 @@
       const all = new Set([...this.peers.keys(), ...theirs, m.id]); for (const q of this.peers.values()) for (const id of q.links.keys()) if (id !== this.me.id) all.add(id);
       if (!p && all.size >= this.max) { this.no.set(m.id, this.time()); l.send({ t: 'full' }); setTimeout(() => l.close(), 300); return; } // the two groups together would not fit
       if (p && p.link && !p.link.dead) { if (p.link.tag <= l.tag) return l.close(); const old = p.link; p.link = l; old.close(); } // met twice: both ends keep the same line
-      const isNew = !p, wasAlone = !this.peers.size; if (isNew) this.peers.set(m.id, p = { id: m.id, name: '', joined: 0, color: 0, links: new Map(), link: null, via: null }); p.link = l; p.via = null; p.heard = this.time(); this.wants.delete(m.id); this.note(p, m);
+      const isNew = !p, wasAlone = !this.peers.size; if (isNew) this.peers.set(m.id, p = { id: m.id, name: '', joined: 0, color: 0, wear: this.fit(null), says: null, links: new Map(), link: null, via: null }); p.link = l; p.via = null; p.heard = this.time(); this.wants.delete(m.id); this.note(p, m);
       if (this.me.joined && wasAlone && p.joined && (theirs.length || m.age > this.age)) this.me.joined = 0; // alone, we join them, however long we have been here
       else if (this.me.joined && !wasAlone && isNew && !theirs.length) p.joined = 0; // and they do the same; their new place follows
       if (!this.me.joined && p.joined) this.settle(); else this.recolor();
       if (isNew) this.on('join', { id: m.id }); this.on('crew'); this.reckon(); this.tell();
     }
     note(p, m) {
-      const int = (v, hi) => Number.isInteger(v) && v >= 0 && v <= hi ? v : 0, was = p.name + p.joined + p.color; p.name = this.clean(m.name); p.joined = int(m.joined, 1e6); p.color = int(m.color, this.colors - 1); p.links.clear();
-      if (Array.isArray(m.links)) for (const q of m.links.slice(0, this.max)) if (Array.isArray(q) && typeof q[0] === 'string' && ID.test(q[0]) && q[0] !== this.me.id) p.links.set(q[0], { name: this.clean(q[1]), joined: int(q[2], 1e6), color: int(q[3], this.colors - 1) });
+      const int = (v, hi) => Number.isInteger(v) && v >= 0 && v <= hi ? v : 0, was = p.name + p.joined + p.color; p.name = this.clean(m.name); p.joined = int(m.joined, 1e6); p.color = int(m.color, this.colors - 1); p.wear = this.fit(m.wear); p.says = Array.isArray(m.wear) ? m.wear.slice(0, 3).map(q => typeof q === 'string' ? q.slice(0, 24) : '') : null; p.links.clear();
+      if (Array.isArray(m.links)) for (const q of m.links.slice(0, this.max)) if (Array.isArray(q) && typeof q[0] === 'string' && ID.test(q[0]) && q[0] !== this.me.id) p.links.set(q[0], { name: this.clean(q[1]), joined: int(q[2], 1e6), color: int(q[3], this.colors - 1), wear: this.fit(q[4]) });
       if (!this.me.joined && p.joined && this.peers.has(p.id)) this.settle(); if (was !== p.name + p.joined + p.color) { if (this.recolor()) this.tell(); this.on('crew'); }
     }
     // Riders we only know through others: ask to be introduced, and until that works, talk through a friend.

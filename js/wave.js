@@ -84,10 +84,19 @@
   const REST = 0.6;    // shape of a row between its peaks: a clean, rideable swell
   const DRIFT = 5;     // the rows are our frame of reference: water and rock slide past at this speed
 
+  // A room rides several seas in turn, a minute each. Which one it is at time t: a, giving way to b, m of the way there.
+  const SPAN = 60, TURN = 2.5; // seconds: a sea, and half of the change
+  function seaAt(t, n, loop) {
+    const i = Math.round(t / SPAN), d = t - i * SPAN, on = q => loop ? ((q % n) + n) % n : clamp(q, 0, n - 1), a = on(i - 1), b = on(i);
+    if (Math.abs(d) < TURN && i > 0 && a !== b) return { a, b, m: ss(-TURN, TURN, d) }; const k = on(Math.floor(t / SPAN)); return { a: k, b: k, m: 0 };
+  }
+
   // Rows run along x and roll towards +z, one every 2B metres. Along each row, peaks swell up,
   // break outwards in both directions, collapse, and rise again.
   class Sea {
-    constructor(opt, seed) { this.lo = opt.H[0]; this.hi = opt.H[1]; this.huge = opt.huge; this.B = opt.gap / 2; this.chop = opt.chop; this.seed = seed | 0; this.t = 0; this.rows = new Map(); }
+    constructor(opt, seed) { this.lo = opt.H[0]; this.hi = opt.H[1]; this.huge = opt.huge; this.B = opt.gap / 2; this.calm = opt.chop; this.seas = opt.seas || null; this.loop = false; this.seed = seed | 0; this.t = 0; this.rows = new Map(); }
+    get chop() { if (!this.seas) return this.calm; const q = seaAt(this.t, this.seas.length, this.loop), S = this.seas; return lerp(S[q.a].chop, S[q.b].chop, q.m); }
+    born(t) { const q = seaAt(t, this.seas.length, this.loop); return this.seas[q.m < 0.5 ? q.a : q.b]; }
     row(k) {
       let r = this.rows.get(k);
       if (!r) {
@@ -102,7 +111,7 @@
     //  L metres along the row per unit of w, peel speed, size]. The shader takes the first four.
     peak(k, j) {
       const s = this.seed, low = this.row(k).low, T = 36 + 8 * hash(k, j, s + 11), c = this.t / T + hash(k, j, s + 12), n = Math.floor(c), f = c - n, roll = s + 13 + n * 101;
-      const u = hash(k, j, roll), huge = u < 0.1, size = huge ? this.huge * (0.92 + 1.6 * u) : lerp(this.lo, this.hi, Math.pow((u - 0.1) / 0.9, 1.5));
+      const u = hash(k, j, roll), huge = u < 0.1, o = this.seas ? this.born((n - hash(k, j, s + 12)) * T) : this, size = huge ? o.huge * (0.92 + 1.6 * u) : lerp(o.lo, o.hi, Math.pow((u - 0.1) / 0.9, 1.5));
       const L = size / 9, g = ss(4, 18, size), breaks = huge || hash(k, j, roll + 1) < 0.62, from = -14 - 16 * L, to = lerp(135, 220, g), end = lerp(0.62, 0.86, g), up = ss(0, 0.26, f) * (1 - ss(end, end + 0.11, f));
       return [breaks ? lerp(from, to, clamp((f - 0.18) / (end - 0.18), 0, 1)) : from, lerp(-0.8 * low, size - low, up), ss(0, 0.08, f) * (1 - ss(0.95, 0.98, f)), L, breaks ? (to - from) / ((end - 0.18) * T) : 0, size];
     }
@@ -162,7 +171,7 @@
 
   const phaseAt = w => REST + (1 - REST) * ss(85, 12, w) + ss(12, -5, w) + 0.5 * ss(-5, -27, w) + 0.5 * ss(-27, -46, w);
 
-  const api = { Sea, TABLE, SN, PN, SEG, PER, LX, DRIFT, REST, hash, ss, lerp, clamp };
+  const api = { Sea, seaAt, SPAN, TABLE, SN, PN, SEG, PER, LX, DRIFT, REST, hash, ss, lerp, clamp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TL = Object.assign(root.TL || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

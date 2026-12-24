@@ -1,7 +1,7 @@
 // WebGL2 plumbing and the frame itself.
 (function (root) {
   'use strict';
-  const { TABLE, SN, PN, LX, GLSL: S, rng } = root.TL;
+  const { TABLE, SN, PN, LX, GLSL: S, riderFS, rng } = root.TL;
 
   const V = {
     sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
@@ -116,9 +116,9 @@
       const q = S.QUAD_VS;
       this.p = {
         sky: this.prog(q, S.SKY_FS), ocean: this.prog(S.OCEAN_VS, S.OCEAN_FS), wake: this.prog(q, S.WAKE_FS), rock: this.prog(S.ROCK_VS, S.ROCK_FS),
-        rider: this.prog(S.RIDER_VS, S.RIDER_FS), sprite: this.prog(S.SPRITE_VS, S.SPRITE_FS), dust: this.prog(S.DUST_VS, S.DUST_FS), rays: this.prog(q, S.RAYS_FS), down: this.prog(q, S.DOWN_FS), up: this.prog(q, S.UP_FS), post: this.prog(q, S.POST_FS),
+        sprite: this.prog(S.SPRITE_VS, S.SPRITE_FS), dust: this.prog(S.DUST_VS, S.DUST_FS), rays: this.prog(q, S.RAYS_FS), down: this.prog(q, S.DOWN_FS), up: this.prog(q, S.UP_FS), post: this.prog(q, S.POST_FS),
       };
-      this.empty = gl.createVertexArray();
+      this.rider(0, true); this.empty = gl.createVertexArray();
       const an = gl.getExtension('EXT_texture_filter_anisotropic');
       const mip = (int, type, N, data) => { const t = this.tex(N, N, int, gl.RGBA, type, gl.LINEAR, gl.REPEAT, data); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t; };
       this.noise = mip(gl.RGBA8, gl.UNSIGNED_BYTE, 512, noisePixels(512)); this.detail = mip(gl.RGBA16F, gl.FLOAT, 512, ripplePixels(512)); this.foam = mip(gl.RGBA8, gl.UNSIGNED_BYTE, 512, foamPixels(512)); this.moon = mip(gl.RGBA8, gl.UNSIGNED_BYTE, 512, moonPixels(512));
@@ -127,6 +127,20 @@
       this.ocean(); this.rocks(); this.sprites(); this.box();
       this.resize();
     }
+    // Riders are compiled when somebody first wears one, in the background where the browser can; until then the plain one stands in.
+    rider(i, wait) {
+      const gl = this.gl, R = this.cast = this.cast || [], bg = this.bg === undefined ? this.bg = gl.getExtension('KHR_parallel_shader_compile') : this.bg; let r = R[i];
+      if (!r) { r = R[i] = { p: gl.createProgram() }; for (const [t, src] of [[gl.VERTEX_SHADER, S.RIDER_VS], [gl.FRAGMENT_SHADER, riderFS(i)]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(r.p, s); (r.s = r.s || []).push(s); } gl.linkProgram(r.p); if (!wait && bg) return null; }
+      if (r.u) return r.drawn || wait || this.frame - (this.newest || -99) > 12 ? r : null; if (r.bad || (!wait && bg && !gl.getProgramParameter(r.p, bg.COMPLETION_STATUS_KHR))) return null;
+      if (!gl.getProgramParameter(r.p, gl.LINK_STATUS)) { r.bad = true; const why = 'Rider ' + i + ': ' + (r.s.map(s => gl.getShaderInfoLog(s)).join('') || gl.getProgramInfoLog(r.p)); if (!i) throw new Error(why); console.error(why); return null; }
+      r.u = this.uniforms(r.p); return this.rider(i, wait);
+    }
+    // The first draw of a new rider costs a moment too. While nobody is busy riding, get them all ready, one at a time and out of sight.
+    warm(n) {
+      if (this.frame % 20) return; for (let i = 0; i < n; i++) { const r = (this.cast || [])[i]; if (r && (r.drawn || r.bad)) continue; const q = this.rider(i); if (q) { this.wear(q, { uPos: [0, 1e5, 0], uBox: 1, uScale: 1, uPix: .001 }); } return; }
+    }
+    wear(R, ...u) { this.use(R, ...u); this.gl.drawArrays(this.gl.TRIANGLES, 0, 36); if (!R.drawn) { R.drawn = true; this.newest = this.frame; } }
+    uniforms(p) { const gl = this.gl, u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = [gl.getUniformLocation(p, a.name), a.type]; } return u; }
     prog(vs, fs) {
       const gl = this.gl, p = gl.createProgram();
       for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -135,8 +149,7 @@
         gl.attachShader(p, s);
       }
       gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(p));
-      const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = [gl.getUniformLocation(p, a.name), a.type]; }
-      return { p, u };
+      return { p, u: this.uniforms(p) };
     }
     use(P, ...sets) { this.gl.useProgram(P.p); this.set(P, ...sets); }
     set(P, ...sets) {
@@ -255,7 +268,7 @@
       if (f.rocks) { this.use(P.rock, base); gl.bindVertexArray(this.rVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.rBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.rData, 0, f.rocks * 8); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.rV, f.rocks); }
       if (f.riders) {
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-        gl.bindVertexArray(this.bVao); for (const r of f.riders) { this.use(P.rider, base, r, { uPix: 2 * Math.tan(c.fov / 2) / this.h * 1.2 }); gl.drawArrays(gl.TRIANGLES, 0, 36); }
+        gl.bindVertexArray(this.bVao); for (const r of f.riders) this.wear(this.rider(r.skin || 0) || this.rider(r.last || 0) || this.rider(0, true), base, r, { uPix: 2 * Math.tan(c.fov / 2) / this.h * 1.2 }); if (f.warm) this.warm(f.warm);
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.CULL_FACE);
       }
       this.use(P.sky, base, { uInvVP: M.inv(vp), uMoonTex: this.moon }); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -76,7 +76,7 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}#why{outline:0}
 #final{font-size:clamp(58px,10vw,132px);font-weight:600;line-height:.92;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 #sum{display:flex;gap:14px 38px;flex-wrap:wrap}#sum b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}#sum span{font-size:15px}
 .row{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
-.day #hud,.day .link{text-shadow:0 0 2px rgba(3,20,38,.95),0 0 5px rgba(3,20,38,.75),0 1px 12px rgba(3,20,38,.6)}.day #seekD{background:rgba(3,20,38,.62);padding:1px 7px;border-radius:4px}.day #seek:before{box-shadow:0 0 0 2px rgba(3,20,38,.6),inset 0 0 0 1px rgba(3,20,38,.6)}
+.day #hud,.room #hud,.day .link{text-shadow:0 0 2px rgba(3,20,38,.95),0 0 5px rgba(3,20,38,.75),0 1px 12px rgba(3,20,38,.6)}.day #seekD{background:rgba(3,20,38,.62);padding:1px 7px;border-radius:4px}.day #seek:before{box-shadow:0 0 0 2px rgba(3,20,38,.6),inset 0 0 0 1px rgba(3,20,38,.6)}
 .tight{gap:22px}
 .side{right:var(--pad);top:calc(var(--pad)*.7 + 42px);width:clamp(104px,12vw,168px)}
 #map{display:block;width:100%;aspect-ratio:1;pointer-events:auto;border-radius:50%}#map:focus-visible{border-radius:50%}#mapC{display:block;width:100%;height:100%}
@@ -86,14 +86,21 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}#why{outline:0}
 #board{display:none;margin-top:12px}.room #board{display:block}
 .mid{left:50%;top:calc(var(--pad)*.7 - 4px);transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:6px;width:min(46vw,30em);text-align:center}.room .mid{display:flex}
 #clock{font-size:clamp(24px,2.8vw,38px);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}#clock.low{color:var(--glow)}
+#seaN{font-size:15px;line-height:1.2;font-variant-numeric:tabular-nums}#seaN.soon{color:var(--glow);font-weight:600}
 #call{opacity:0;transition:opacity .3s;background:rgba(3,14,26,.62);border-radius:4px;padding:6px 16px 7px;font-size:15px}#call.on{opacity:1}#call b{display:block;font-size:19px;font-weight:600}#call.open b{color:var(--glow)}
-.room #hint{top:calc(var(--pad)*.7 + 118px)}
+.room #hint{top:calc(var(--pad)*.7 + 142px)}
 #goal{left:0;top:0;opacity:0;transition:opacity .3s;font-size:15px;font-variant-numeric:tabular-nums}#goal:before{content:"";position:absolute;width:20px;height:20px;margin:-12px;border:3px solid var(--glow);border-radius:50%;box-shadow:0 0 0 2px rgba(3,20,38,.6),inset 0 0 0 1px rgba(3,20,38,.6)}#goal span{position:absolute;white-space:nowrap;transform:translate(-50%,16px);background:rgba(3,20,38,.62);padding:1px 7px;border-radius:4px}#goal span:empty{display:none}
 #tags{inset:0;overflow:hidden}.label{position:absolute;left:0;top:0;margin:0;font-size:14px;font-weight:600;white-space:nowrap;padding:1px 8px;border-radius:4px;background:rgba(3,14,26,.6);border-bottom:2px solid var(--c);transition:opacity .25s}
 .say{max-width:34em}.say.small{font-size:14px;opacity:.85}.say:empty{display:none}
 .field{display:flex;flex-direction:column;gap:6px;font-size:15px}.field input{font:inherit;font-size:19px;color:var(--ink);background:rgba(5,7,22,.55);border:0;border-bottom:2px solid var(--ink);border-radius:2px;padding:9px 12px;width:min(300px,80vw);user-select:text;-webkit-user-select:text}.field.wide input{width:min(520px,80vw);font-size:16px}.field input:focus-visible{outline:2px solid var(--glow);outline-offset:3px}
+#tH{margin-top:auto}#together:after{content:"";order:2;margin-bottom:auto}#together{justify-content:flex-start;overflow:hidden auto;touch-action:pan-y;cursor:grab;background:linear-gradient(90deg,rgba(5,7,22,.86),rgba(5,7,22,.70) 34%,rgba(5,7,22,.12) 56%,transparent 66%)}#together:active{cursor:grabbing}#together{gap:17px}#together>*{flex:none;cursor:auto;width:fit-content;max-width:min(37em,48vw)}.alone .friends{display:none!important}
+#wardrobe{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.pick{border:0;padding:0;min-width:0}.pick div{display:flex;flex-wrap:wrap;gap:6px 8px;position:relative}.pick legend{font-size:15px;padding:0 0 6px}
+.pick input{position:absolute;opacity:0;pointer-events:none}.pick label{flex:none}.pick span{display:block;white-space:nowrap;font-size:14px;line-height:1.2;padding:8px 11px;border-radius:2px;background:rgba(5,7,22,.5);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22);cursor:pointer;transition:background .15s,box-shadow .15s}.pick span:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}.pick input:checked+span{background:var(--ink);color:var(--night);font-weight:600;text-shadow:none;box-shadow:none}.pick input:focus-visible+span{outline:2px solid var(--glow);outline-offset:3px}
+.pick .fire:before{content:"";display:inline-block;width:9px;height:9px;margin-right:9px;transform:rotate(45deg);background:var(--c);box-shadow:0 0 0 1.5px rgba(3,12,22,.75)}#wearNote{font-size:15px;min-height:1.4em}
+@media (max-aspect-ratio:4/5){#together{justify-content:flex-start;gap:14px;background:linear-gradient(rgba(5,7,22,.5),transparent 13%,transparent 34%,rgba(5,7,22,.80) 47%,rgba(5,7,22,.88))}#together>*{max-width:100%}#tH{margin-top:0;margin-bottom:max(40px,min(43vh - 56px,100vh - 484px));margin-bottom:max(40px,min(43svh - 56px,100svh - 484px))}#together>.say{order:1}.pick legend{padding:0 0 3px}.pick div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px;margin:0 -3px}#wardrobe{gap:8px;width:100%}#together .row{gap:16px}#together .go{padding:13px 18px;font-size:17px}}
+@media (max-height:480px) and (min-aspect-ratio:4/5){#together{gap:9px;padding-top:12px;padding-bottom:12px}#together>.say{order:1}#together>*{max-width:52vw}#wearNote{display:none}#wardrobe{gap:4px}.pick legend{float:left;padding:9px 0;width:3.6em}.pick div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}#together .field{flex-direction:row;align-items:center;gap:14px}#together .field input{width:200px;font-size:16px;padding:6px 10px}#together .go{padding:9px 20px;font-size:16px}}
 body:not(.room) .shared,.room .solo,body:not(.room) #ranks,body:not(.room) #nextline{display:none}
-@media (max-width:640px){.side{width:92px}.room .side{width:104px}.mid{top:calc(var(--pad)*.7 + 62px);width:58vw;left:var(--pad);transform:none;align-items:flex-start;text-align:left}.room #toasts{top:calc(var(--pad)*.7 + 176px)}#board li{font-size:12px;gap:5px}.room #hint{top:39%}}
+@media (max-width:640px){.side{width:92px}.room .side{width:104px}.mid{top:calc(var(--pad)*.7 + 62px);width:58vw;left:var(--pad);transform:none;align-items:flex-start;text-align:left}.room #toasts{top:calc(var(--pad)*.7 + 202px)}#board li{font-size:12px;gap:5px}.room #hint{top:39%}}
 @media (max-height:480px){.side{width:92px}#board li{font-size:12px;line-height:1.3;gap:5px}.riders.big li{font-size:15px;line-height:1.45}#together,#lobby,#over{gap:12px}.room #sum{display:none}.room #final{font-size:44px}.room #hint{top:auto;bottom:18%}}
 @media (max-height:800px){#levels button{padding-top:7px;padding-bottom:7px}.tag{margin-top:10px}}
 @media (max-height:640px){#mark{width:min(300px,50vw)}.keys,.tag{display:none}#levels button{padding-top:7px;padding-bottom:7px}#gauge{width:42px;height:90px}.lit{left:calc(var(--pad) + 56px)}}
@@ -110,7 +117,7 @@ body:not(.room) .shared,.room .solo,body:not(.room) #ranks,body:not(.room) #next
   <div class="corner"><button class="full" type="button">Full screen</button><button id="pauseBtn" type="button">Pause</button></div>
   <div class="side"><button id="map" type="button" aria-label="Map" aria-pressed="false"><canvas id="mapC"></canvas></button><ol id="board" class="riders"></ol></div>
   <div id="tags" aria-hidden="true"></div>
-  <div class="mid"><div id="clock" role="timer"></div><div id="call"><b id="callN" aria-live="polite"></b><span id="callT"></span></div></div>
+  <div class="mid"><div id="clock" role="timer"></div><div id="seaN"></div><div id="call"><b id="callN" aria-live="polite"></b><span id="callT"></span></div></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="hint"></div>
   <svg id="gauge" viewBox="0 0 62 132" aria-hidden="true">
@@ -140,7 +147,7 @@ body:not(.room) .shared,.room .solo,body:not(.room) #ranks,body:not(.room) #next
   </div>
   <ul id="levels"></ul>
   <div class="foot">
-    <div class="row"><button id="go" class="go" type="button">Ride</button><button id="togetherBtn" class="go alt" type="button">Ride together</button></div>
+    <div class="row"><button id="go" class="go" type="button">Ride</button><button id="togetherBtn" class="go alt" type="button">Ride together</button><button id="wearBtn" class="link" type="button">Your rider</button></div>
     <ul id="marks" class="marks"></ul>
     <div class="keys"><b><kbd>←</kbd><kbd>→</kbd></b><span>steer, spin in the air</span><b><kbd>Space</kbd></b><span>crouch, let go to jump</span><b><kbd>↑</kbd></b><span>burn the lamp for speed</span><b><kbd>↓</kbd></b><span>slow down</span><b><kbd>M</kbd><kbd>F</kbd></b><span>map, full screen</span></div>
   </div>
@@ -148,11 +155,17 @@ body:not(.room) .shared,.room .solo,body:not(.room) #ranks,body:not(.room) #next
 
 <section id="together" class="screen">
   <h2 id="tH">Ride together</h2>
-  <p class="say">Five minutes in the storm, up to eight riders. The highest score wins, and rings on the map pay best when you ride them together.</p>
-  <label class="field"><span>Your name</span><input id="name" type="text" maxlength="14" autocomplete="off" spellcheck="false"></label>
-  <div class="row"><button id="quick" class="go" type="button">Quick play</button><button id="make" class="go alt" type="button">Private room</button><button id="join" class="go" type="button" hidden>Join the room</button><button id="tBack" class="link" type="button">Back</button></div>
-  <p id="tNote" class="say" role="status"></p>
-  <p class="say small"><span id="ipQuick">Quick play puts you with whoever is around. It goes through a relay, so other riders never see your IP address. </span>In a private room, riders connect directly and could see each other's IP address.</p>
+  <p class="say friends">Five minutes, five seas, up to eight riders. The sea changes every minute and ends in the storm. The highest score wins, and rings on the map pay best when you ride them together.</p>
+  <label class="field friends"><span>Your name</span><input id="name" type="text" maxlength="14" autocomplete="off" spellcheck="false"></label>
+  <div id="wardrobe">
+    <fieldset class="pick"><legend>Rider</legend><div id="pick-rider"></div></fieldset>
+    <fieldset class="pick"><legend>Board</legend><div id="pick-board"></div></fieldset>
+    <fieldset class="pick"><legend>Flame</legend><div id="pick-flame"></div></fieldset>
+    <p id="wearNote" role="status"></p>
+  </div>
+  <div class="row"><button id="quick" class="go friends" type="button">Quick play</button><button id="make" class="go alt friends" type="button">Private room</button><button id="join" class="go friends" type="button" hidden>Join the room</button><button id="tBack" class="link" type="button">Back</button></div>
+  <p id="tNote" class="say friends" role="status"></p>
+  <p class="say small friends"><span id="ipQuick">Quick play puts you with whoever is around. It goes through a relay, so other riders never see your IP address. </span>In a private room, riders connect directly and could see each other's IP address.</p>
 </section>
 
 <section id="lobby" class="screen">
@@ -182,14 +195,16 @@ body:not(.room) .shared,.room .solo,body:not(.room) #ranks,body:not(.room) #next
   <p id="failWhy"></p><p>Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.</p>
 </section>
 
-<script src="js/wave.js?v=6"></script>
-<script src="js/sim.js?v=6"></script>
-<script src="js/match.js?v=6"></script>
-<script src="js/net.js?v=6"></script>
-<script src="js/map.js?v=6"></script>
-<script src="js/shaders.js?v=6"></script>
-<script src="js/gfx.js?v=6"></script>
-<script src="js/audio.js?v=6"></script>
-<script src="js/main.js?v=6"></script>
+<script src="js/wave.js?v=7"></script>
+<script src="js/sim.js?v=7"></script>
+<script src="js/skins.js?v=7"></script>
+<script src="js/match.js?v=7"></script>
+<script src="js/net.js?v=7"></script>
+<script src="js/map.js?v=7"></script>
+<script src="js/shaders.js?v=7"></script>
+<script src="js/riders.js?v=7"></script>
+<script src="js/gfx.js?v=7"></script>
+<script src="js/audio.js?v=7"></script>
+<script src="js/main.js?v=7"></script>
 </body>
 </html>

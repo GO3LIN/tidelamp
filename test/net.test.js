@@ -72,3 +72,13 @@ test('an invited friend waits for somebody, and then the group outranks a creato
 test('two groups too big for one room stay two rooms', async () => {
   const net = new Net(), side = n => 'abcde'.includes(n[0]) ? 1 : 2; net.blocked = (x, y) => side(x) !== side(y); const one = [], two = []; for (const n of 'abcde') one.push(net.join(n)); await until(() => meshed(one, true) && agree(one), 3000); for (const r of one) r.trackers.forEach(t => t.shut()); for (const n of 'vwxyz') two.push(net.join(n)); await until(() => meshed(two, true) && agree(two), 3000);
   for (const r of one) for (const t of r.trackers) t.dial(); net.blocked = () => false; const n = net.join('newcomer'); await sleep(900); for (const g of [one, two]) { const all = n.peers.size && g.some(r => r.peers.has(n.me.id)) ? [...g, n] : g; assert.ok(meshed(all), all.map(r => r.peers.size).join()); assert.ok(agree(all)); } assert.equal(n.peers.size, 5); });
+
+test('what each rider wears reaches everybody, also through a third, and junk becomes the plain set', async () => {
+  const { unpackWear, packWear } = require('../js/skins.js'), fit = unpackWear, look = (...a) => ({ wear: a, fit }), plain = JSON.stringify(unpackWear(null));
+  const net = new Net(); net.blocked = (x, y) => [x, y].sort().join('') === 'ab'; const c = net.join('c', look('diver', 'cinder', 'ice')); await until(() => c.me.joined);
+  const a = net.join('a', look('heron', 'abalone', 'jade')), b = net.join('b', look('kintsugi', 'starchart', 'violet')); await until(() => meshed([a, b, c]) && agree([a, b, c]), 3000, 'carried');
+  const worn = (r, who) => JSON.stringify(r.crew().find(p => p.name === who).wear); await until(() => [a, b, c].every(r => ['a', 'b', 'c'].every(n => worn(r, n) === worn(a, n))), 1500, 'same looks');
+  assert.equal(a.direct(b.me.id), null); assert.equal(worn(a, 'b'), JSON.stringify(unpackWear(['kintsugi', 'starchart', 'violet']))); assert.notEqual(worn(a, 'b'), plain); assert.deepEqual(packWear(a.me.wear), ['heron', 'abalone', 'jade']);
+  const p = c.peers.get(a.me.id), card = w => ({ ...a.card('hi'), wear: w });
+  for (const w of [null, 7, 'heron', {}, [], ['__proto__', 'constructor', 'toString'], [{}, [], null], Array(5000).fill('x'.repeat(5000))]) { c.note(p, card(w)); assert.equal(JSON.stringify(p.wear), plain, 'junk: ' + String(JSON.stringify(w)).slice(0, 40)); assert.ok(JSON.stringify(p.says || '').length < 120, 'what is passed on stays short'); }
+});

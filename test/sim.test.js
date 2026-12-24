@@ -47,7 +47,7 @@ test('the tube holds a rider who slips into it', () => {
 test('a fall costs about a second and the ride goes on', () => { const s = new Sim(0, 1); s.fall('test'); drive(s, 1.3, () => NONE); assert.equal(s.mode, 'ride'); assert.ok(s.v > 10); });
 
 test('waves come in many sizes, and about one rise in ten is huge', () => {
-  LEVELS.forEach(l => { const sea = new Sea(l, 3), sizes = []; let changed = 0;
+  LEVELS.flatMap(l => l.seas ? l.seas.map((q, i) => ({ name: l.name + ' ' + i, H: [q.lo, q.hi], huge: q.huge, gap: l.gap, chop: q.chop })) : l).forEach(l => { const sea = new Sea(l, 3), sizes = []; let changed = 0;
     for (let k = 0; k < 20; k++) for (let j = 0; j < 10; j++) { const seen = new Set(); for (sea.t = 0; sea.t < 600; sea.t += 45) { const z = sea.peak(k, j)[5]; sizes.push(z); seen.add(z.toFixed(2)); } if (seen.size > 5) changed++; }
     const [lo, hi] = l.H, big = sizes.filter(z => z > hi * 1.2), q = big.length / sizes.length; assert.ok(changed > 190, `${l.name} peaks change size: ${changed}`); assert.ok(q > 0.05 && q < 0.16, `${l.name} huge ${q}`);
     assert.ok(big.every(z => Math.abs(z / l.huge - 1) < 0.11)); assert.ok(sizes.every(z => z >= lo)); assert.ok(sizes.filter(z => z < (lo + hi) / 2).length > sizes.length * 0.4, 'plenty of small ones');
@@ -118,3 +118,19 @@ test('Bluewater has only huge waves, and they still carry a rider over', () => {
   const s = new Sim(i, 5); assert.ok(s.stacks.length > 3 && s.stacks.every(q => q.h > 36), 'stacks stand clear of the crests');
   let waves = 0; for (let q = 0; q < 10; q++) waves += drive(new Sim(i, 60 + q), 60, () => NONE).stats.waves; console.log(`  hands off for 60 s: ${waves / 10} giants crossed`); assert.ok(waves / 10 >= 3);
 });
+
+const { seaAt, SPAN } = require('../js/wave.js');
+const ROOM = LEVELS.findIndex(l => l.room);
+test('a match goes through five seas and ends in the storm', () => {
+  assert.equal(SPAN * LEVELS[ROOM].seas.length, 300); const at = t => seaAt(t, 5, false);
+  for (let i = 0; i < 5; i++) assert.deepEqual(at(i * 60 + 30), { a: i, b: i, m: 0 }); assert.deepEqual(at(-3), { a: 0, b: 0, m: 0 }); assert.deepEqual(at(299), { a: 4, b: 4, m: 0 }); assert.deepEqual(at(900), { a: 4, b: 4, m: 0 });
+  const q = at(60); assert.equal(q.a, 0); assert.equal(q.b, 1); assert.ok(Math.abs(q.m - .5) < 1e-9); assert.ok(at(58).m < .2 && at(62).m > .8);
+  const r = seaAt(300, 5, true); assert.equal(r.a, 4); assert.equal(r.b, 0); assert.equal(seaAt(330, 5, true).a, 0);
+});
+test('the sea never jumps when it changes, and the last minute has the biggest waves', () => {
+  const s = new Sim(ROOM, 11), top = [0, 0, 0, 0, 0], sum = [0, 0, 0, 0, 0], n = [0, 0, 0, 0, 0]; let worst = 0;
+  for (let k = -8; k < 8; k++) for (let j = -6; j < 6; j++) { let was = null, size = 0; for (let t = 0; t < 300; t += .5) { s.sea.t = t; const p = s.sea.peak(k, j), h = p[1]; if (was !== null) worst = Math.max(worst, Math.abs(h - was)); if (size && size !== p[5]) assert.ok(h < 0 && was < 0, 'a wave keeps its size until it is gone'); size = p[5]; was = h; const i = Math.min(4, t / 60 | 0); top[i] = Math.max(top[i], p[5]); sum[i] += p[5]; n[i]++; } }
+  assert.ok(worst < 9, 'half a second moves a crest by ' + worst); assert.ok(sum.every((q, i) => q / n[i] > 17), sum.map((q, i) => q / n[i]).join()); assert.equal(top.indexOf(Math.max(...top)), 4); assert.ok(sum[4] / n[4] > sum[0] / n[0] + 2);
+  let c = 0; for (let t = 50; t < 70; t += .02) { s.sea.t = t; const q = s.sea.chop; if (c) assert.ok(Math.abs(q - c) < .02); c = q; }
+});
+test('whoever arrives in the fourth minute finds the same waves', () => { const a = new Sim(ROOM, 5), b = new Sim(ROOM, 5, { t: 200, x: 40, k: 3 }); for (let t = 0; t < 200; t += 7) { a.sea.t = t; a.sea.peak(3, 0); } a.sea.t = 200; for (let k = -4; k < 5; k++) for (let j = -3; j < 3; j++) assert.deepEqual(a.sea.peak(k, j), b.sea.peak(k, j)); });
