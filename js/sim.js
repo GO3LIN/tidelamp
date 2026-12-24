@@ -13,6 +13,8 @@
     // broad daylight over a pale reef, and nothing small in it: rise lifts the stacks clear of the crests, cruise is the pace of a long swell
     { id: 'bluewater', name: 'Bluewater', note: 'Daylight. Clear water, giants only.', H: [15, 25], huge: 32, gap: 210, chop: 0.45, stacks: 0.42, rise: 20, cruise: 30,
       marks: [['lit', 5, 'Light 5 stacks'], ['tube', 15, '15 s in the tube'], ['score', 100000, 'Score 100,000']] },
+    // the storm that rooms ride in; it is not on the list of seas to ride alone
+    { id: 'unchained', name: 'Unchained', note: 'The storm. Five minutes, everyone at once.', room: true, H: [18, 30], huge: 40, gap: 250, chop: 1.15, stacks: 0.42, rise: 27, cruise: 28, marks: [] },
   ];
 
   const PI = Math.PI, TAU = PI * 2;
@@ -27,13 +29,14 @@
 
   // Heading a: 0 is +x along the rows, +90 degrees runs with the swell (+z), -90 meets the faces.
   class Sim {
-    constructor(levelIndex, seed) {
+    // at: { t, x, k } joins a sea that is already running, somewhere other than its middle
+    constructor(levelIndex, seed, at) {
       this.level = LEVELS[levelIndex]; this.levelIndex = levelIndex; this.seed = seed === undefined ? (Math.random() * 1e6) | 0 : seed;
-      this.rand = rng(this.seed); this.sea = new Sea(this.level, this.seed); this.t = 0; this.events = [];
+      this.rand = rng(this.seed); this.sea = new Sea(this.level, this.seed); this.t = this.sea.t = (at && at.t) || 0; this.events = [];
       this.score = 0; this.mult = 1; this.chainT = 0; this.glow = 45;
       this.stats = { dist: 0, waves: 0, lit: 0, tube: 0, airBest: 0, airs: 0, embers: 0, kmh: 0, score: 0 };
-      this.embers = []; this.stacks = []; this.lit = new Set(); this.stance = 0;
-      this.x = 0; this.k = 0; this.s = 15.6; this.a = -PI / 2 + 0.45; this.v = CRUISE; this.stand(); this.sync();
+      this.embers = []; this.rush = []; this.stacks = []; this.lit = new Set(); this.stance = 0;
+      this.x = (at && at.x) || 0; this.k = (at && at.k) || 0; this.s = 15.6; this.a = -PI / 2 + 0.45; this.v = CRUISE; this.stand(); this.sync();
       this.lane = Math.floor(this.z / (2 * this.sea.B)); this.survey(true);
     }
     stand() {
@@ -212,13 +215,16 @@
       }
       this.stacks = out;
     }
+    light(id) { this.lit.add(id); const s = this.stacks.find(q => q.id === id); if (s) s.lit = true; return s; } // someone else got there first
+    // Catch up with a clock that ran on without us, and take the water as it is now.
+    jump(t) { this.t = this.sea.t = t; this.tubeAt = 0; if (this.mode !== 'air') { const v = this.v; this.stand(); this.v = v; this.s = 15.2; } else this.y = Math.max(this.y, this.sea.under(this.x, this.z).y + 1); if (this.mode !== 'air') this.sync(); this.lane = Math.floor(this.z / (2 * this.sea.B)); this.survey(true); }
     lampPos(s) { return [s.x + s.top[0], s.h + 2.4, s.zw + s.top[1] - this.drift]; }
     nearestDark() { let b = null, d = 1e9; for (const s of this.stacks) if (!s.lit) { const e = Math.hypot(s.x - this.x, s.zw - this.drift - this.z); if (e < d) { d = e; b = s; } } return b && { s: b, d }; }
     world() {
       this.survey(false);
       for (const s of this.stacks) {
         const dx = this.x - s.x, dz = this.z - (s.zw - this.drift), d = Math.hypot(dx, dz); if (d > s.r + 26) continue;
-        if (!s.lit && this.mode !== 'down') { s.lit = true; this.lit.add(s.id); this.stats.lit++; this.trick('Stack lit', 800, 100); this.emit('lit', { pos: this.lampPos(s) }); }
+        if (!s.lit && this.mode !== 'down') { s.lit = true; this.lit.add(s.id); this.stats.lit++; this.trick('Stack lit', 800, 100); this.emit('lit', { pos: this.lampPos(s), id: s.id }); }
         if (d < s.r + 1 && this.y < s.h + 2 && this.mode !== 'down') { // glance off the rock rather than end the ride
           const px = dx / (d || 1), pz = dz / (d || 1), c = Math.cos(this.a), n = Math.sin(this.a), dot = c * px + n * pz;
           if (dot < 0) { this.a = Math.atan2(n - 1.7 * dot * pz, c - 1.7 * dot * px); this.v *= 0.8; if (this.mode === 'air') { const e = this.vx * px + this.vz * pz; this.vx -= 1.7 * e * px; this.vz -= 1.7 * e * pz; } this.emit('bump'); }
@@ -243,6 +249,10 @@
       for (let i = this.embers.length - 1; i >= 0; i--) {
         const e = this.embers[i]; if (Math.abs(e.x - this.x) > 4) continue; const p = this.emberPos(e);
         if (Math.hypot(p[0] - this.x, p[1] - this.y - 0.8, p[2] - this.z) < 3.1) { this.embers.splice(i, 1); this.stats.embers++; this.glow = Math.min(100, this.glow + 6); this.score += 25 * this.mult; if (this.mult > 1) this.chainT = Math.max(this.chainT, 3); this.emit('ember', { pos: p }); }
+      }
+      for (let i = this.rush.length - 1; i >= 0; i--) { // the shared ones of an ember rush: bigger, and worth going out of the way for
+        const e = this.rush[i]; if (Math.abs(e.x - this.x) > 6) continue; const p = this.emberPos(e);
+        if (Math.hypot(p[0] - this.x, p[1] - this.y - 0.8, p[2] - this.z) < 5) { this.rush.splice(i, 1); this.glow = Math.min(100, this.glow + 6); this.score += 400; this.emit('ember', { pos: p, gold: e.gold }); }
       }
     }
   }

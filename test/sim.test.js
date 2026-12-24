@@ -62,7 +62,7 @@ test('even a giant stays inside its own row and never folds back on itself behin
 
 // Drop a rider into tubes as they open, with no rocks in the way, and leave it alone.
 const tubes = (i, n) => { const out = []; for (let q = 0; q < n; q++) { const s = new Sim(i, 100 + q); s.world = () => {}; s.t = q * 7.3; let found = false;
-  for (let t = 0; t < 80 && !found; t++) { s.t += 0.5; s.sea.t = s.t; find: for (let k = -4; k < 4; k++) for (let x = -700; x < 700; x += 3) { const p = s.sea.local(k, x); if (p.ph > 1.8 && p.ph < 2 && p.h > 3 && p.peel && Math.abs(p.dx) < 14) {
+  for (let t = 0; t < 80 && !found; t++) { s.t += 0.5; s.sea.t = s.t; find: for (let k = -4; k < 4; k++) for (let x = -700; x < 700; x += 3) { const p = s.sea.local(k, x); if (p.ph > 1.8 && p.ph < 2 && p.h > 3 && p.peel && p.w > -8 && Math.abs(p.dx) < 14) { // w: opening, not one that is falling in
     const j = Math.floor((x - p.r.shift) / LX), size = s.sea.peak(k, j)[5]; s.k = k; s.x = x; s.s = 12.2; s.a = p.dx > 0 ? 0 : Math.PI; s.v = p.peel; s.sync(); let was = false, T = 0; const end = s.t + 60;
     while (s.t < end) { s.step(DT, NONE); if (s.inTube) { was = true; T = s.tubeT; } else if (was) break; } out.push([size, T]); found = true; break find; } } } } return out; };
 
@@ -101,6 +101,16 @@ test('steering inside a tube does not feed the rider to the foam', () => {
   const lock = count((t, side) => side), weave = count(t => 0.6 * Math.sin(t * 3)), taps = count((t, side) => t % 1.5 < 0.2 ? side : 0); console.log(`  swallowed of 90: weaving ${weave}, tapping up ${taps}, full lock ${lock}`);
   assert.ok(weave <= 2 && taps <= 2); assert.ok(lock < 30, 'full lock turns right round into the foam, which is fair, but only sometimes');
 });
+
+test('a sea joined late is the same sea', () => {
+  const i = LEVELS.findIndex(l => l.room), a = new Sim(i, 77), b = new Sim(i, 77, { t: 100, x: 300, k: -2 }); drive(a, 100, () => NONE); a.jump(100);
+  for (let k = -3; k < 3; k++) for (let x = -500; x < 500; x += 50) for (const s of [2, 8, 13]) assert.equal(a.sea.at(k, x, s).y, b.sea.at(k, x, s).y);
+  assert.equal(b.k, -2); assert.equal(b.x, 300); assert.equal(b.t, 100); a.survey(true); const near = b.stacks.filter(q => a.stacks.some(o => o.id === q.id && o.x === q.x && o.zw === q.zw)); assert.ok(near.length > 20, 'the same stacks');
+  a.jump(160); drive(a, 5, () => NONE); assert.ok(Number.isFinite(a.y) && Math.abs(a.t - 165) < 0.1);
+  const s = b.stacks[0]; b.light(s.id); assert.equal(s.lit, true); assert.equal(b.score, 0); assert.equal(b.stats.lit, 0);
+});
+
+test('a shared ember pays once', () => { const s = new Sim(4, 3); s.rush = [{ x: s.x, k: s.k, s: s.s, lift: 0, seed: 0, gold: 5 }]; s.pickups(); s.pickups(); assert.equal(s.score, 400); assert.equal(s.rush.length, 0); assert.equal(s.events.filter(e => e.gold === 5).length, 1); });
 
 test('Bluewater has only huge waves, and they still carry a rider over', () => {
   const i = LEVELS.findIndex(l => l.id === 'bluewater'), sea = new Sea(LEVELS[i], 4), n = []; for (sea.t = 0; sea.t < 400; sea.t += 20) for (let k = 0; k < 20; k++) for (let j = 0; j < 8; j++) n.push(sea.peak(k, j)[5]);

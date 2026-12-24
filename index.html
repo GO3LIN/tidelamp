@@ -15,7 +15,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 button:focus-visible{outline:2px solid var(--glow);outline-offset:4px;border-radius:2px}
 ul{list-style:none;padding:0}
 .screen{position:fixed;inset:0;padding:var(--pad);display:none;text-shadow:0 1px 14px rgba(5,6,20,.65)}
-body[data-state=menu] #menu,body[data-state=over] #over,body.paused #paused,body[data-state=fail] #fail{display:flex}
+body[data-state=menu] #menu,body[data-state=together] #together,body[data-state=lobby] #lobby,body[data-state=over] #over,body.paused #paused,body[data-state=fail] #fail{display:flex}
 #menu{flex-direction:column;justify-content:space-between;background:linear-gradient(90deg,rgba(5,7,22,.72),rgba(5,7,22,.30) 38%,transparent 62%)}
 #mark{width:min(560px,82vw);height:auto;display:block;overflow:visible}
 #mark path{fill:none;stroke:var(--ink);stroke-width:7;stroke-linecap:square;stroke-linejoin:miter}
@@ -35,7 +35,7 @@ body[data-state=menu] #menu,body[data-state=over] #over,body.paused #paused,body
 .pips s{width:7px;height:7px;border:1.5px solid currentColor;transform:rotate(45deg);opacity:.6}.pips s.on{background:var(--glow);border-color:var(--glow);opacity:1}
 .foot{display:flex;gap:28px 56px;align-items:flex-end;flex-wrap:wrap}
 .go{background:var(--ink);color:var(--night);font-weight:700;font-size:18px;padding:14px 30px;text-shadow:none;border-radius:2px;transition:background .2s}
-.go:hover{background:var(--glow)}
+.go:hover{background:var(--glow)}.go.alt{background:rgba(5,7,22,.45);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.go.alt:hover{background:var(--glow);color:var(--night);box-shadow:none}.go[disabled]{opacity:.45;cursor:default;background:var(--ink)}
 .marks li{padding-left:20px;position:relative;font-size:15px;line-height:1.65}
 .marks li:before{content:"";position:absolute;left:2px;top:.6em;width:7px;height:7px;border:1.5px solid currentColor;transform:rotate(45deg)}
 .marks li.on:before{background:var(--glow);border-color:var(--glow)}
@@ -69,14 +69,32 @@ body[data-state=ride] #hud{opacity:1}body.paused #hud{opacity:.25}
 .toast.big{font-size:clamp(26px,3.4vw,44px)}.toast.bad b{color:#ff8a74}.toast.lamp b{color:#ffc46b}.toast.goal b{color:var(--glow)}.toast.goal b:before{content:"Goal: "}
 @keyframes toast{0%{opacity:0;transform:translateY(16px)}12%,70%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-12px)}}
 #hint{padding:16px 48px;background:radial-gradient(closest-side,rgba(5,7,22,.62),rgba(5,7,22,.34) 62%,transparent);left:50%;top:calc(var(--pad)*.7 - 10px);transform:translateX(-50%);width:min(54vw,42em);text-align:center;font-size:clamp(17px,1.6vw,21px);opacity:0;transition:opacity .45s;text-shadow:0 0 4px rgba(5,6,20,.85),0 1px 18px rgba(5,6,20,.9)}#hint.on{opacity:1}
-#pauseBtn{right:var(--pad);top:calc(var(--pad)*.7);pointer-events:auto;font-size:15px;padding:6px 0}
+.corner{right:var(--pad);top:calc(var(--pad)*.7);display:flex;gap:22px}.corner button{pointer-events:auto;font-size:15px;padding:6px 0}
 #stick{left:-46px;top:-46px;width:92px;height:92px;border:2px solid rgba(255,255,255,.45);border-radius:50%;opacity:0;display:grid;place-items:center}#stick.on{opacity:1}#stick span{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.6)}
-#over,#paused,#fail{flex-direction:column;justify-content:center;gap:24px;background:linear-gradient(90deg,rgba(5,7,22,.84),rgba(5,7,22,.5) 46%,rgba(5,7,22,.12))}
-h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
+#over,#paused,#fail,#together,#lobby{flex-direction:column;justify-content:center;gap:24px;background:linear-gradient(90deg,rgba(5,7,22,.84),rgba(5,7,22,.5) 46%,rgba(5,7,22,.12))}
+h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}#why{outline:0}
 #final{font-size:clamp(58px,10vw,132px);font-weight:600;line-height:.92;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 #sum{display:flex;gap:14px 38px;flex-wrap:wrap}#sum b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}#sum span{font-size:15px}
 .row{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
 .day #hud,.day .link{text-shadow:0 0 2px rgba(3,20,38,.95),0 0 5px rgba(3,20,38,.75),0 1px 12px rgba(3,20,38,.6)}.day #seekD{background:rgba(3,20,38,.62);padding:1px 7px;border-radius:4px}.day #seek:before{box-shadow:0 0 0 2px rgba(3,20,38,.6),inset 0 0 0 1px rgba(3,20,38,.6)}
+.tight{gap:22px}
+.side{right:var(--pad);top:calc(var(--pad)*.7 + 42px);width:clamp(104px,12vw,168px)}
+#map{display:block;width:100%;aspect-ratio:1;pointer-events:auto;border-radius:50%}#map:focus-visible{border-radius:50%}#mapC{display:block;width:100%;height:100%}
+.bigmap #hint{opacity:0}.bigmap #map{position:fixed;left:50%;top:50%;width:min(66vmin,620px);transform:translate(-50%,-50%);opacity:.94;z-index:1}
+.riders{list-style:none;padding:0;font-variant-numeric:tabular-nums}.riders li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:14px;line-height:1.5}.riders i{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(3,12,22,.7)}.riders span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.riders b{font-weight:600}.riders .me{color:var(--glow)}.riders .away{opacity:.5}
+.riders.big{width:min(420px,100%)}.riders.big li{font-size:19px;line-height:1.75;gap:14px}.riders.big i{width:12px;height:12px}
+#board{display:none;margin-top:12px}.room #board{display:block}
+.mid{left:50%;top:calc(var(--pad)*.7 - 4px);transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:6px;width:min(46vw,30em);text-align:center}.room .mid{display:flex}
+#clock{font-size:clamp(24px,2.8vw,38px);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}#clock.low{color:var(--glow)}
+#call{opacity:0;transition:opacity .3s;background:rgba(3,14,26,.62);border-radius:4px;padding:6px 16px 7px;font-size:15px}#call.on{opacity:1}#call b{display:block;font-size:19px;font-weight:600}#call.open b{color:var(--glow)}
+.room #hint{top:calc(var(--pad)*.7 + 118px)}
+#goal{left:0;top:0;opacity:0;transition:opacity .3s;font-size:15px;font-variant-numeric:tabular-nums}#goal:before{content:"";position:absolute;width:20px;height:20px;margin:-12px;border:3px solid var(--glow);border-radius:50%;box-shadow:0 0 0 2px rgba(3,20,38,.6),inset 0 0 0 1px rgba(3,20,38,.6)}#goal span{position:absolute;white-space:nowrap;transform:translate(-50%,16px);background:rgba(3,20,38,.62);padding:1px 7px;border-radius:4px}#goal span:empty{display:none}
+#tags{inset:0;overflow:hidden}.label{position:absolute;left:0;top:0;margin:0;font-size:14px;font-weight:600;white-space:nowrap;padding:1px 8px;border-radius:4px;background:rgba(3,14,26,.6);border-bottom:2px solid var(--c);transition:opacity .25s}
+.say{max-width:34em}.say.small{font-size:14px;opacity:.85}.say:empty{display:none}
+.field{display:flex;flex-direction:column;gap:6px;font-size:15px}.field input{font:inherit;font-size:19px;color:var(--ink);background:rgba(5,7,22,.55);border:0;border-bottom:2px solid var(--ink);border-radius:2px;padding:9px 12px;width:min(300px,80vw);user-select:text;-webkit-user-select:text}.field.wide input{width:min(520px,80vw);font-size:16px}.field input:focus-visible{outline:2px solid var(--glow);outline-offset:3px}
+body:not(.room) .shared,.room .solo,body:not(.room) #ranks,body:not(.room) #nextline{display:none}
+@media (max-width:640px){.side{width:92px}.room .side{width:104px}.mid{top:calc(var(--pad)*.7 + 62px);width:58vw;left:var(--pad);transform:none;align-items:flex-start;text-align:left}.room #toasts{top:calc(var(--pad)*.7 + 176px)}#board li{font-size:12px;gap:5px}.room #hint{top:39%}}
+@media (max-height:480px){.side{width:92px}#board li{font-size:12px;line-height:1.3;gap:5px}.riders.big li{font-size:15px;line-height:1.45}#together,#lobby,#over{gap:12px}.room #sum{display:none}.room #final{font-size:44px}.room #hint{top:auto;bottom:18%}}
 @media (max-height:800px){#levels button{padding-top:7px;padding-bottom:7px}.tag{margin-top:10px}}
 @media (max-height:640px){#mark{width:min(300px,50vw)}.keys,.tag{display:none}#levels button{padding-top:7px;padding-bottom:7px}#gauge{width:42px;height:90px}.lit{left:calc(var(--pad) + 56px)}}
 @media (max-height:430px){#levels button{padding-top:3px;padding-bottom:3px}.nm{font-size:20px}.nt{font-size:13px}}
@@ -89,7 +107,10 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
 
 <div id="hud">
   <div class="pts"><span id="score">0</span><span id="mult"></span></div>
-  <button id="pauseBtn" type="button">Pause</button>
+  <div class="corner"><button class="full" type="button">Full screen</button><button id="pauseBtn" type="button">Pause</button></div>
+  <div class="side"><button id="map" type="button" aria-label="Map" aria-pressed="false"><canvas id="mapC"></canvas></button><ol id="board" class="riders"></ol></div>
+  <div id="tags" aria-hidden="true"></div>
+  <div class="mid"><div id="clock" role="timer"></div><div id="call"><b id="callN" aria-live="polite"></b><span id="callT"></span></div></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="hint"></div>
   <svg id="gauge" viewBox="0 0 62 132" aria-hidden="true">
@@ -100,6 +121,7 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   </svg>
   <div class="lit"><b id="litN">0</b>stacks lit</div>
   <div id="seek"><span id="seekD"></span></div>
+  <div id="goal"><span id="goalD"></span></div>
   <div class="spd"><span id="kmh">0</span>km/h</div>
   <div id="stick"><span></span></div>
 </div>
@@ -114,27 +136,45 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
       </svg></h1>
       <p class="tag">The moon has pulled the sea up by its roots. Cross it wave by wave, and light the dark stacks.</p>
     </div>
-    <button id="mute" class="link" type="button">Sound on</button>
+    <div class="row tight"><button class="full link" type="button">Full screen</button><button id="mute" class="link" type="button">Sound on</button></div>
   </div>
   <ul id="levels"></ul>
   <div class="foot">
-    <button id="go" class="go" type="button">Ride</button>
+    <div class="row"><button id="go" class="go" type="button">Ride</button><button id="togetherBtn" class="go alt" type="button">Ride together</button></div>
     <ul id="marks" class="marks"></ul>
-    <div class="keys"><b><kbd>←</kbd><kbd>→</kbd></b><span>steer, spin in the air</span><b><kbd>Space</kbd></b><span>crouch, let go to jump</span><b><kbd>↑</kbd></b><span>burn the lamp for speed</span><b><kbd>↓</kbd></b><span>slow down</span></div>
+    <div class="keys"><b><kbd>←</kbd><kbd>→</kbd></b><span>steer, spin in the air</span><b><kbd>Space</kbd></b><span>crouch, let go to jump</span><b><kbd>↑</kbd></b><span>burn the lamp for speed</span><b><kbd>↓</kbd></b><span>slow down</span><b><kbd>M</kbd><kbd>F</kbd></b><span>map, full screen</span></div>
   </div>
 </main>
 
+<section id="together" class="screen">
+  <h2 id="tH">Ride together</h2>
+  <p class="say">Five minutes in the storm, up to eight riders. The highest score wins, and rings on the map pay best when you ride them together.</p>
+  <label class="field"><span>Your name</span><input id="name" type="text" maxlength="14" autocomplete="off" spellcheck="false"></label>
+  <div class="row"><button id="quick" class="go" type="button">Quick play</button><button id="make" class="go alt" type="button">Private room</button><button id="join" class="go" type="button" hidden>Join the room</button><button id="tBack" class="link" type="button">Back</button></div>
+  <p id="tNote" class="say" role="status"></p>
+  <p class="say small"><span id="ipQuick">Quick play puts you with whoever is around. It goes through a relay, so other riders never see your IP address. </span>In a private room, riders connect directly and could see each other's IP address.</p>
+</section>
+
+<section id="lobby" class="screen">
+  <h2 id="lH">Your room</h2>
+  <div id="share" class="row"><label class="field wide"><span>Link to share</span><input id="link" type="text" readonly></label><button id="copy" class="link" type="button">Copy link</button></div>
+  <ol id="crew" class="riders big"></ol>
+  <p id="lNote" class="say" role="status"></p>
+  <div class="row"><button id="start" class="go" type="button">Start the match</button><button id="lBack" class="link" type="button">Leave</button></div>
+</section>
+
 <section id="paused" class="screen">
-  <h2>Paused</h2>
-  <div class="row"><button id="resume" class="go" type="button">Keep riding</button><button id="end" class="link" type="button">End ride</button><button id="restart" class="link" type="button">Start over</button><button id="quit" class="link" type="button">Choose a swell</button></div>
+  <h2 id="pausedH">Paused</h2>
+  <div class="row"><button id="resume" class="go" type="button">Keep riding</button><button id="end" class="link solo" type="button">End ride</button><button id="restart" class="link solo" type="button">Start over</button><button id="quit" class="link solo" type="button">Choose a swell</button><button id="leave" class="link shared" type="button">Leave the match</button></div>
 </section>
 
 <section id="over" class="screen">
-  <h2 id="why"></h2>
+  <h2 id="why" tabindex="-1"></h2>
   <div><div id="final">0</div><p id="bestline"></p></div>
+  <ol id="ranks" class="riders big"></ol>
   <div id="sum"></div>
   <ul id="overMarks" class="marks"></ul>
-  <div class="row"><button id="again" class="go" type="button">Ride again</button><button id="back" class="link" type="button">Choose a swell</button></div>
+  <div class="row"><button id="again" class="go" type="button">Ride again</button><button id="back" class="link" type="button">Choose a swell</button><span id="nextline" role="status"></span></div>
 </section>
 
 <section id="fail" class="screen" hidden>
@@ -142,11 +182,14 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   <p id="failWhy"></p><p>Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.</p>
 </section>
 
-<script src="js/wave.js?v=5"></script>
-<script src="js/sim.js?v=5"></script>
-<script src="js/shaders.js?v=5"></script>
-<script src="js/gfx.js?v=5"></script>
-<script src="js/audio.js?v=5"></script>
-<script src="js/main.js?v=5"></script>
+<script src="js/wave.js?v=6"></script>
+<script src="js/sim.js?v=6"></script>
+<script src="js/match.js?v=6"></script>
+<script src="js/net.js?v=6"></script>
+<script src="js/map.js?v=6"></script>
+<script src="js/shaders.js?v=6"></script>
+<script src="js/gfx.js?v=6"></script>
+<script src="js/audio.js?v=6"></script>
+<script src="js/main.js?v=6"></script>
 </body>
 </html>

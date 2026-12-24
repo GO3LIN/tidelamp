@@ -1,7 +1,8 @@
 // The loop: input -> sim -> camera, pose, spray -> frame. Plus menus and HUD.
 (function () {
   'use strict';
-  const { Sim, Bot, LEVELS, Gfx, V, Audio, LX, wrap, ss, lerp, clamp } = window.TL;
+  const { Sim, Bot, LEVELS, Gfx, V, Audio, LX, wrap, ss, lerp, clamp, Room, Match, KINDS, COLORS, drawMap, cleanName, someName, newCode, okCode } = window.TL;
+  const SEAS = LEVELS.filter(l => !l.room), STORM = LEVELS.findIndex(l => l.room);
   const $ = id => document.getElementById(id), body = document.body;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -13,19 +14,23 @@
     { zen: '#09040f', mid: '#3a1030', hor: '#c9503a', moonCol: '#ffa070', deep: '#1a0b26', scat: '#b02c5c', glow: '#ff8a5e', lamp: '#ffd27a', size: 0.17, moon: [0.88, 0.23, -0.30], sat: 0.98, shadow: '#10050d', css: ['#ffdccb', '#ffd676'] },
     // broad daylight: the moon is the sun here, and nothing glows but the lamp
     { day: 1, zen: '#0f5c9e', mid: '#55a5d9', hor: '#cce4ee', moonCol: '#fffaf0', deep: '#04395e', scat: '#22b3b8', glow: '#000000', lamp: '#ffb04a', size: 0.022, moon: [0.50, 0.60, -0.62], sat: 1.04, shadow: '#03101a', css: ['#ffffff', '#ffe04d'], shade: .75 },
+    // the storm: daylight with the lid on. Cold greys and bottle green, so that lamps and riders carry the colour
+    { day: 1, storm: 1, zen: '#26323c', mid: '#50616b', hor: '#a3b3b5', moonCol: '#aebfc2', deep: '#0a2a33', scat: '#2f8f82', glow: '#000000', lamp: '#ffb04a', size: 0.022, moon: [0.62, 0.42, -0.60], sat: 1.0, shadow: '#040d12', css: ['#ffffff', '#ffe04d'], shade: .9 },
   ].map(l => ({ ...l, moonDir: V.norm(l.moon), c: Object.fromEntries(['zen', 'mid', 'hor', 'moonCol', 'deep', 'scat', 'glow', 'lamp', 'shadow'].map(k => [k, lin(l[k])])) }));
 
   let gfx; try { gfx = new Gfx($('view')); } catch (e) { $('fail').hidden = false; $('failWhy').textContent = e.message; body.dataset.state = 'fail'; console.error(e); return; }
   const audio = new Audio();
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('tidelamp.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('tidelamp.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 
-  let state = 'menu', sel = store.get('level', 0), sim, bot, look, time = 0, paused = false, slow = 1;
-  const fx = { wet: 0, wash: 0, rush: 0, shake: 0, fade: 0 };
+  let state = 'menu', sel = clamp(store.get('level', 0) | 0, 0, SEAS.length - 1), sim, bot, look, time = 0, paused = false, slow = 1;
+  const fx = { wet: 0, wash: 0, rush: 0, shake: 0, fade: 0, flash: 0, bolt: 6, boom: 0 };
 
   // ---------- input ----------
   const keys = {}, touch = { stick: null, x: 0, y: 0, hold: null };
   const MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'c', ShiftLeft: 'f', ShiftRight: 'f' };
+  const STILL = { steer: 0, pitch: 0, charge: false, stall: false, flare: false };
   function readInput() {
+    if (paused) return STILL; // in a room the sea does not wait for a menu
     const i = { steer: (keys.l ? 1 : 0) - (keys.r ? 1 : 0), pitch: (keys.d ? 1 : 0) - (keys.u ? 1 : 0), charge: !!keys.c, stall: !!keys.d, flare: !!keys.f || (!!keys.u && sim.mode !== 'air') };
     if (touch.stick !== null) { i.steer = clamp(-touch.x, -1, 1); i.pitch = clamp(touch.y, -1, 1); i.stall = touch.y > 0.75; i.flare = touch.y < -0.7 && sim.mode !== 'air'; }
     if (touch.hold !== null) i.charge = true;
@@ -38,20 +43,23 @@
   }
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.code === 'KeyM' && !e.repeat) return setMute(!audio.muted);
+    if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); return; }
+    if (e.code === 'KeyN' && !e.repeat) return setMute(!audio.muted);
+    if (e.code === 'KeyF' && !e.repeat) return fullscreen();
     if (state === 'ride') {
       if (MAP[e.code]) { keys[MAP[e.code]] = true; e.preventDefault(); }
       if (e.repeat) return;
       if (e.code === 'Escape' || e.code === 'KeyP') pause(!paused);
-      if (e.code === 'KeyR' && !paused) ride(sel);
+      if (e.code === 'KeyM') bigMap(!mapBig);
+      if (e.code === 'KeyR' && !paused && !net.match) ride(sel);
     } else if (state === 'menu') {
       const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.code];
-      if (d) { e.preventDefault(); choose((sel + d + LEVELS.length) % LEVELS.length, true); }
-    } else if (state === 'over') { if (e.code === 'KeyR') ride(sel); if (e.code === 'Escape') menu(); }
+      if (d) { e.preventDefault(); choose((sel + d + SEAS.length) % SEAS.length, true); }
+    } else if (state === 'over') { if (e.code === 'KeyR' && !net.match) ride(sel); if (e.code === 'Escape' && !(net.match && performance.now() - net.endAt < 1200)) menu(); } else if ((state === 'together' || state === 'lobby') && e.code === 'Escape') menu();
   });
   addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'ride') pause(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'ride') pause(true); });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === 'ride' && !net.match) pause(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'ride' && !net.match) pause(true); });
   const view = $('view'), stick = $('stick');
   view.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || state !== 'ride' || paused) return; body.classList.add('touch');
@@ -141,10 +149,11 @@
     const beam = (x, y, z, a, far) => { put(x, y, z, 1, look.c.lamp, .30 * ss(1100, 700, far), 8, 0); const o = (n - 1) * 16; s[o + 4] = Math.cos(a) * 190; s[o + 5] = -Math.min(14, y * .45); s[o + 6] = Math.sin(a) * 190; };
     for (const q of sim.stacks) {
       const y = q.h + 2.1, z = q.zw - sim.drift, far = Math.hypot(q.x - sim.x, z - sim.z); if (far > 1500) continue; const big = 1 + far / 260, fl = 1 + .14 * Math.sin(time * 9 + q.x) * Math.sin(time * 5.3);
-      if (q.lit) { put(q.x, y, z, 7.5 * big, look.c.lamp, 1.15 * fl, 1, 0); put(q.x, y, z, 1.5 * big, FIRE, 3 * fl, 1, 0); if (far < 1100 && !look.day) { const a = time * .45 + q.x; beam(q.x, y, z, a, far); beam(q.x, y, z, a + Math.PI, far); } } else put(q.x, y, z, 1.9 * big, look.c.glow, .30 + .55 * Math.pow(.5 + .5 * Math.sin(time * 2.2 + q.x), 3), 1, 0);
+      if (q.lit) { const by = net.match && net.match.lit.get(q.id), hue = by ? LIGHT[hueI(by)] : look.c.lamp; put(q.x, y, z, 7.5 * big, hue, 1.15 * fl, 1, 0); if (by) put(q.x, y + 3, z, 3.4 * big, hue, 1.5, 1, 0); put(q.x, y, z, 1.5 * big, FIRE, 3 * fl, 1, 0); if (far < 1100 && !look.day) { const a = time * .45 + q.x; beam(q.x, y, z, a, far); beam(q.x, y, z, a + Math.PI, far); } } else put(q.x, y, z, 1.9 * big, look.c.glow, .30 + .55 * Math.pow(.5 + .5 * Math.sin(time * 2.2 + q.x), 3), 1, 0);
     }
     if (sim.flare > .02 && who.lampPos) put(who.lampPos[0], who.lampPos[1], who.lampPos[2], 1.1 + sim.flare * 1.1, look.c.lamp, sim.flare * .62, 1, 0);
     for (const e of sim.embers) { const far = Math.hypot(e.x - sim.x, e.k * 2 * sim.sea.B - sim.z), a = ss(330, 230, far); if (a < .01) continue; const p = sim.emberPos(e); put(p[0], p[1], p[2], 1.5, look.c.lamp, a * (.9 + .1 * Math.sin(time * 5 + e.seed)), EMBER, e.seed); }
+    if (net.match) ringLights(put);
     return n;
   }
   const FIRE = [1, .86, .6];
@@ -174,8 +183,8 @@
     nlerp(a, b, t) { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, q = a.map((v, i) => v + (b[i] * s - v) * t), l = Math.hypot(...q); return q.map(v => v / l); },
   };
   const spin = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), x = V.cross(k, v), d = V.dot(k, v) * (1 - c); return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d]; };
-  const SC = 1.32, who = { q: [0, 0, 0, 1], off: [0, 0, 0], crouch: 0, lean: 0, arms: 0, grab: 0, reach: 0, scarf: null, lamp: null, pos: [0, 0, 0] };
-  function pose(dt) {
+  const SC = 1.32, body0 = () => ({ q: [0, 0, 0, 1], off: [0, 0, 0], crouch: 0, lean: 0, arms: 0, grab: 0, reach: 0, scarf: null, lamp: null, pos: [0, 0, 0] }), who = body0(), RED = [.62, .040, .018];
+  function pose(dt, sim, who, held, grabs) { // us, or anyone else
     const f = sim.surf; let fw, up, rt;
     if (sim.mode === 'ride') {
       up = [0, f.ny, f.nz]; fw = sim.fwd(); if (sim.stance) fw = V.mul(fw, -1);
@@ -188,8 +197,8 @@
     who.q = Q.nlerp(who.q, Q.fromBasis(fw, up, rt), 1 - Math.exp(-dt * (sim.mode === 'ride' ? 15 : 26)));
     const k = 1 - Math.exp(-dt * 9), air = sim.mode === 'air', tube = sim.inTube;
     who.lean += (sim.turn * (sim.mode === 'ride' ? 1 : 0) - who.lean) * k;
-    who.crouch += ((sim.charge > 0 ? .55 + .45 * sim.charge : tube ? .85 : air ? (keys.c ? 1 : .55) : .22 + .35 * Math.abs(sim.turn) + .3 * ss(28, 48, sim.v)) - who.crouch) * k * (sim.popT > 0 ? 2 : 1);
-    who.arms += ((air ? 1 : Math.abs(sim.turn) * .7) - who.arms) * k; who.grab += ((air && sim.grab > 0 && lastInput.charge ? 1 : 0) - who.grab) * k; who.reach += ((tube ? 1 : 0) - who.reach) * k;
+    who.crouch += ((sim.charge > 0 ? .55 + .45 * sim.charge : tube ? .85 : air ? (held ? 1 : .55) : .22 + .35 * Math.abs(sim.turn) + .3 * ss(28, 48, sim.v)) - who.crouch) * k * (sim.popT > 0 ? 2 : 1);
+    who.arms += ((air ? 1 : Math.abs(sim.turn) * .7) - who.arms) * k; who.grab += ((air && sim.grab > 0 && grabs ? 1 : 0) - who.grab) * k; who.reach += ((tube ? 1 : 0) - who.reach) * k;
     who.off = V.mul(who.off, Math.exp(-dt * 11));
     const n = sim.mode === 'ride' ? [0, f.ny * .07, f.nz * .07] : [0, sim.mode === 'down' ? -.5 : 0, 0];
     who.pos = V.add(V.add([sim.x, sim.y, sim.z], n), who.off);
@@ -218,7 +227,7 @@
     const tip = [ch[0] - .22, ch[1] + .93, ch[2] + .14]; J[17] = tip; J[20] = [ch[0] - .40, ch[1] + .74, ch[2] + .15]; J[21] = [hip[0] + .02, hip[1] - .02, ch[2] + .20]; const lampW = hang(who.lamp, W(tip), .34 * SC, 16, .55, 2.2); J[18] = Lc(lampW); J[19] = face;
     who.lampPos = lampW;
     const F = Q.rot(who.q, [1, 0, 0]), U = Q.rot(who.q, [0, 1, 0]), Rr = Q.rot(who.q, [0, 0, 1]);
-    return { uPos: who.pos, uRot: [...F, ...U, ...Rr], uBox: 3.1, uScale: SC, J: new Float32Array(J.flat()) };
+    return { uPos: who.pos, uRot: [...F, ...U, ...Rr], uBox: 3.1, uScale: SC, uFlare: sim.flare, uCloth: RED, J: new Float32Array(J.flat()) };
   }
 
   // ---------- camera: a chase that can look any way the rider does ----------
@@ -288,33 +297,35 @@
 
   // ---------- screens ----------
   const setState = s => { state = s; body.dataset.state = s; };
-  function begin(i, auto) {
-    sel = i; look = LOOKS[i]; sim = new Sim(i); bot = auto ? new Bot(Date.now() & 1023) : null; gfx.clearParticles(); fish.n = 0; for (const q of rings) q.t = -1; who.scarf = who.lamp = null; who.off = [0, 0, 0]; for (const k in keys) keys[k] = false;
+  function begin(i, auto, seed, at) {
+    if (!LEVELS[i].room) sel = i; look = LOOKS[i]; sim = new Sim(i, seed, at); bot = auto ? new Bot(Date.now() & 1023) : null; gfx.clearParticles(); fish.n = 0; for (const q of rings) q.t = -1; who.scarf = who.lamp = null; who.off = [0, 0, 0]; for (const k in keys) keys[k] = false;
     const c = look.c; mist = [0, 1, 2].map(k => c.mid[k] * .52 + c.hor[k] * .15 + c.moonCol[k] * .24); white = [0, 1, 2].map(k => c.mid[k] * .35 + c.hor[k] * .15 + c.moonCol[k] * .62);
-    if (look.day) { mist = [0, 1, 2].map(k => c.hor[k] * .74 + c.scat[k] * .16); white = [.84, .97, 1.02]; }
+    if (look.day) { mist = [0, 1, 2].map(k => c.hor[k] * .74 + c.scat[k] * .16); white = look.storm ? [.62, .73, .77] : [.84, .97, 1.02]; }
     gleam = look.day ? white : c.glow;
     gfx.clearWake(); cam.fy = sim.y; cam.yaw = sim.a; cam.tube = cam.air = 0; cam.fix = [0, 0, 0]; fresh = true; camera(0, true);
     document.documentElement.style.setProperty('--ink', look.css[0]); document.documentElement.style.setProperty('--glow', look.css[1]); document.documentElement.style.setProperty('--shade', look.shade || 1); document.documentElement.classList.toggle('day', !!look.day);
   }
-  function ride(i) { bank(); audio.start(); audio.song(i); begin(i, false); store.set('level', i); before = marksOf(LEVELS[i]); bestBefore = store.get('sea.best.' + LEVELS[i].id, 0); fx.wash = 1.1; fx.wet = .8; paused = false; body.classList.remove('paused'); toasts.textContent = ''; setState('ride'); document.activeElement?.blur(); hint(); }
-  function menu() { bank(); setState('menu'); paused = false; body.classList.remove('paused'); begin(sel, true); fx.wash = 1; paint(); $('l' + sel).focus({ preventScroll: true }); }
+  function ride(i) { leaveRoom(); bank(); audio.start(); audio.song(i); begin(i, false); store.set('level', i); before = marksOf(LEVELS[i]); bestBefore = store.get('sea.best.' + LEVELS[i].id, 0); fx.wash = 1.1; fx.wet = .8; paused = false; body.classList.remove('paused'); toasts.textContent = ''; setState('ride'); document.activeElement?.blur(); hint(); }
+  function menu() { leaveRoom(); bank(); setState('menu'); paused = false; body.classList.remove('paused'); begin(sel, true); fx.wash = 1; paint(); $('l' + sel).focus({ preventScroll: true }); }
   function choose(i, focus) { if (i !== sel) { begin(i, true); fx.wash = .45; store.set('level', i); } paint(); if (focus) $('l' + i).focus({ preventScroll: true }); }
-  function pause(p) { if (state !== 'ride' || paused === p) return; paused = p; body.classList.toggle('paused', p); audio.pause(p); if (p) $('resume').focus(); else document.activeElement?.blur(); }
+  function pause(p) { if (state !== 'ride' || paused === p) return; paused = p; body.classList.toggle('paused', p); if (!net.match) audio.pause(p); $('pausedH').textContent = net.match ? 'The match goes on without you' : 'Paused'; if (p) $('resume').focus(); else document.activeElement?.blur(); }
   function setMute(m) { audio.mute(m); store.set('mute', m); $('mute').textContent = m ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(!m)); }
+  const tally = t => [[t.waves, 'waves crossed'], [t.lit, 'stacks lit'], [(t.dist / 1000).toFixed(1) + ' km', 'ridden'], [Math.round(t.kmh) + ' km/h', 'top speed'], [t.tube.toFixed(1) + ' s', 'longest tube']].map(q => `<div><b>${q[0]}</b><span>${q[1]}</span></div>`).join('');
   const got = (l, st) => l.marks.map(([k, v]) => st[k] >= v);
   function paint() {
-    LEVELS.forEach((l, i) => { const b = $('l' + i), s = store.get('sea.best.' + l.id, 0), m = marksOf(l); b.setAttribute('aria-current', String(i === sel)); b.querySelector('.best').textContent = s ? s.toLocaleString('en') : ''; b.querySelector('.pips').innerHTML = m.map(q => `<s class="${q ? 'on' : ''}"></s>`).join(''); });
+    SEAS.forEach((l, i) => { const b = $('l' + i), s = store.get('sea.best.' + l.id, 0), m = marksOf(l); b.setAttribute('aria-current', String(i === sel)); b.querySelector('.best').textContent = s ? s.toLocaleString('en') : ''; b.querySelector('.pips').innerHTML = m.map(q => `<s class="${q ? 'on' : ''}"></s>`).join(''); });
     const l = LEVELS[sel], m = marksOf(l); $('marks').innerHTML = l.marks.map((q, i) => `<li class="${m[i] ? 'on' : ''}">${q[2]}</li>`).join('');
   }
   const marksOf = l => store.get('sea.marks.' + l.id, [0, 0, 0]);
   let before = [0, 0, 0], bestBefore = 0;
   // Keep what was earned, whichever way the ride is left.
-  function bank() { if (!sim || bot || (state !== 'ride' && state !== 'over')) return; const l = sim.level, s = Math.round(sim.score); if (s > store.get('sea.best.' + l.id, 0)) store.set('sea.best.' + l.id, s); }
+  function bank() { if (!sim || bot || sim.level.room || (state !== 'ride' && state !== 'over')) return; const l = sim.level, s = Math.round(sim.score); if (s > store.get('sea.best.' + l.id, 0)) store.set('sea.best.' + l.id, s); }
   function checkMarks() { const l = sim.level, had = marksOf(l), g = got(l, sim.stats); if (!g.some((q, i) => q && !had[i])) return; g.forEach((q, i) => { if (q && !had[i]) { had[i] = 1; toast(l.marks[i][2], 0, 'goal'); } }); store.set('sea.marks.' + l.id, had); audio.hit({ type: 'goal' }); }
   function finish() {
-    bank(); paused = false; body.classList.remove('paused'); audio.pause(false); setState('over'); const l = LEVELS[sel], s = Math.round(sim.score), now = marksOf(l), t = sim.stats;
+    if (net.match) return podium();
+    $('back').textContent = 'Choose a swell'; bank(); paused = false; body.classList.remove('paused'); audio.pause(false); setState('over'); const l = LEVELS[sel], s = Math.round(sim.score), now = marksOf(l), t = sim.stats;
     $('why').textContent = l.name; $('final').textContent = s.toLocaleString('en'); $('bestline').textContent = s > bestBefore ? 'Your best here' : 'Best here: ' + bestBefore.toLocaleString('en');
-    $('sum').innerHTML = [[t.waves, 'waves crossed'], [t.lit, 'stacks lit'], [(t.dist / 1000).toFixed(1) + ' km', 'ridden'], [Math.round(t.kmh) + ' km/h', 'top speed'], [t.tube.toFixed(1) + ' s', 'longest tube']].map(q => `<div><b>${q[0]}</b><span>${q[1]}</span></div>`).join('');
+    $('sum').innerHTML = tally(t);
     $('overMarks').innerHTML = l.marks.map((q, i) => `<li class="${now[i] ? 'on' : ''}">${q[2]}${now[i] && !before[i] ? ' <em>new</em>' : ''}</li>`).join(''); bot = new Bot(5); $('again').focus();
   }
   let hintT = 0; const HINTS = matchMedia('(pointer: coarse)').matches
@@ -323,19 +334,152 @@
   function hint() { hintT = store.get('rides', 0) < 4 ? .01 : 0; store.set('rides', store.get('rides', 0) + 1); $('hint').classList.remove('on'); }
 
   // ---------- HUD ----------
-  const hud = { score: $('score'), mult: $('mult'), kmh: $('kmh'), glow: $('glowfill'), gauge: $('gauge'), hint: $('hint'), seek: $('seek'), seekD: $('seekD'), lit: $('litN'), shown: 0, markT: 0, was: 1, tip: -1 };
+  const hud = { score: $('score'), mult: $('mult'), kmh: $('kmh'), glow: $('glowfill'), gauge: $('gauge'), hint: $('hint'), seek: $('seek'), seekD: $('seekD'), lit: $('litN'), goal: $('goal'), goalD: $('goalD'), shown: 0, markT: 0, was: 1, tip: -1 };
+  // Put a marker where p is on the screen, or at the edge nearest to it.
+  function point(el, p) {
+    const c = cam.now, d = V.sub(p, c.pos), z = V.dot(d, c.f), k = 1 / Math.tan(c.fov / 2), asp = innerWidth / innerHeight; let x = V.dot(d, c.r) * k / asp, y = V.dot(d, c.u) * k + z * .05;
+    if (z > 1) { x /= z; y /= z; } else { const m = Math.max(Math.abs(x), 1e-3); x = x / m * 2; y = 0; }
+    el.style.transform = `translate(${(clamp(x, -.9, net.match ? .62 : y > 0 ? .7 : .9) * .5 + .5) * innerWidth}px,${(.5 - clamp(y, -.6, x < -.25 ? .3 : net.match ? .42 : .72) * .5) * innerHeight}px)`; // clear of the score, the map and the call
+  }
+  let mapT = 1, mapBig = false; const mapC = $('mapC');
+  function bigMap(b) { mapBig = b; body.classList.toggle('bigmap', b); $('map').setAttribute('aria-pressed', String(b)); mapT = 1; }
+  function paintMap() {
+    const m = net.match, riders = []; if (m) for (const [id, g] of m.ghosts) if (g.snaps.length && m.seaT - g.t < 4 && g.x !== undefined) riders.push({ x: g.x, z: g.z, color: hueOf(id) });
+    drawMap(mapC, { sim, yaw: cam.yaw, span: mapBig ? 1450 : 620, ink: look.css[0], glow: look.css[1], ring: m && ringNow(), riders, mine: m && COLORS[net.room.me.color], hue: id => (m && m.lit.has(id) && hueOf(m.lit.get(id))) || look.lamp });
+  }
   function drawHud(dt) {
     hud.shown += (sim.score - hud.shown) * Math.min(1, dt * 10); if (sim.score < hud.shown - 5) hud.shown = sim.score;
     hud.score.textContent = Math.round(hud.shown).toLocaleString('en'); if (sim.mult !== hud.was) { hud.mult.textContent = sim.mult > 1 ? '×' + sim.mult : ''; hud.mult.classList.remove('up'); if (sim.mult > hud.was) { void hud.mult.offsetWidth; hud.mult.classList.add('up'); } hud.was = sim.mult; } hud.mult.style.opacity = sim.chainT > 0 ? 1 : 0; hud.mult.style.setProperty('--left', Math.min(1, sim.chainT / 6).toFixed(3));
     hud.kmh.textContent = Math.round(sim.speed() * 3.6); hud.glow.style.transform = `scaleY(${sim.glow / 100})`; hud.gauge.classList.toggle('hot', sim.flare > .3); hud.lit.textContent = sim.stats.lit;
-    const t = sim.nearestDark(), c = cam.now; // point at the nearest unlit stack, on screen or off it
-    if (t && c) {
-      const p = V.sub(sim.lampPos(t.s), c.pos), z = V.dot(p, c.f), k = 1 / Math.tan(c.fov / 2), asp = innerWidth / innerHeight; let x = V.dot(p, c.r) * k / asp, y = V.dot(p, c.u) * k + z * .05;
-      if (z > 1) { x /= z; y /= z; } else { const m = Math.max(Math.abs(x), 1e-3); x = x / m * 2; y = 0; }
-      hud.seek.style.transform = `translate(${(clamp(x, -.9, .9) * .5 + .5) * innerWidth}px,${(.5 - clamp(y, -.6, x < -.25 ? .3 : .72) * .5) * innerHeight}px)`; hud.seekD.textContent = Math.round(t.d / 10) * 10 + ' m'; hud.seek.style.opacity = t.d < 40 ? 0 : 1;
-    } else hud.seek.style.opacity = 0;
-    if ((hud.markT += dt) > .5) { hud.markT = 0; checkMarks(); }
+    const t = sim.nearestDark(); // point at the nearest unlit stack, on screen or off it
+    if (t && cam.now) { point(hud.seek, sim.lampPos(t.s)); hud.seekD.textContent = Math.round(t.d / 10) * 10 + ' m'; hud.seek.style.opacity = t.d < 40 ? 0 : 1; } else hud.seek.style.opacity = 0;
+    if (net.match) roomHud(dt); if ((mapT += dt) > .09) { mapT = 0; paintMap(); }
+    if (!net.match && (hud.markT += dt) > .5) { hud.markT = 0; checkMarks(); }
     if (hintT > 0) { hintT += dt; const i = hintT < 1 ? -1 : (hintT - 1) / 6 | 0, on = i >= 0 && i < HINTS.length && (hintT - 1) % 6 < 5.4; if (on && hud.tip !== i) { hud.tip = i; hud.hint.innerHTML = HINTS[i].replace(/[←→↑↓]|Space/g, '<kbd>$&</kbd>'); } hud.hint.classList.toggle('on', on); if (i >= HINTS.length) hintT = 0; }
+  }
+
+
+  // ---------- riding with others ----------
+  const NET = Object.assign({ relay: window.TL.RELAY }, window.TIDELAMP_NET); // the second is for tests
+  const net = { room: null, match: null, quick: false, n: 1, code: '', note: '', since: 0, seen: new Map(), bodies: new Map(), called: -1, count: 0 };
+  const LIGHT = COLORS.map(lin), hueI = id => { const m = net.room; if (m) { const q = m.me.id === id ? m.me : m.peers.get(id); if (q) net.seen.set(id, q.color); } return net.seen.get(id) || 0; }, hueOf = id => COLORS[hueI(id)];
+  const nameOf = id => net.room && (net.room.me.id === id ? 'You' : (net.room.peers.get(id) || {}).name) || 'Someone';
+  // A pass for the relay. Quick play has no other way in, so that strangers never learn each other's address.
+  let pass = null;
+  function relayPass() {
+    if (!NET.relay) return Promise.reject(new Error('no relay')); const age = pass ? Date.now() - pass.at : Infinity; if (pass && (age < 3.6e6 || (age < 1.2e7 && Date.now() - pass.tried < 60000))) return pass.p;
+    const old = age < 1.2e7 ? pass : null, p = fetch(NET.relay, { method: 'POST', signal: AbortSignal.timeout(6000) }).then(r => { if (!r.ok) throw new Error('relay ' + r.status); return r.json(); }).then(j => { const s = j.iceServers.map(q => ({ ...q, urls: [].concat(q.urls).filter(u => /^turns?:/.test(u) && !/:53(\?|$)/.test(u)) })).filter(q => q.urls.length); /* browsers refuse port 53 */ if (!s.length) throw new Error('relay empty'); return s; }); if (old) { old.tried = Date.now(); return p.then(s => { pass = { at: Date.now(), tried: 0, p }; return s; }, () => old.p); } // passes last four hours: a failed renewal changes nothing yet
+    const mine = pass = { at: Date.now(), tried: 0, p }; p.catch(() => { if (pass === mine) pass = null; }); return p;
+  }
+  async function iceFor(quick) { if (NET.ice) return NET.ice(quick); if (quick) return { servers: await relayPass(), relay: true }; return { servers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }, ...await relayPass().catch(() => [])], relay: false }; }
+
+  function enter(quick, code, create, n) {
+    leaveRoom(); bank(); const name = cleanName($('name').value); $('name').value = name; store.set('name', name); audio.start(); audio.pause(false); audio.song(STORM);
+    Object.assign(net, { quick, n: n || 1, code: code || '', note: '', since: performance.now(), called: -1, count: 0 }); net.seen.clear(); net.bodies.clear(); paused = false; body.classList.remove('paused');
+    const room = net.room = new Room({ code: quick ? 'tidelamp open sea v1 ' + net.n : code, name, create, waits: !quick && !create, clean: cleanName, colors: COLORS.length, trackers: NET.trackers, ice: () => iceFor(quick), on: (t, d) => { if (net.room === room) heard(t, d); } });
+    net.match = new Match({ room, quick, local: () => performance.now() / 1000, gap: LEVELS[STORM].gap, on: happened });
+    if (!sim.level.room) { begin(STORM, true); fx.wash = .6; } body.classList.add('room'); setState('lobby'); lobby(); if (!quick) history.replaceState(null, '', '#ride=' + code); room.start().catch(e => { console.error(e); refuse('This browser cannot open a room here.'); });
+  }
+  function leaveRoom() { if (!net.room) return; const r = net.room; net.room = net.match = null; r.leave(); for (const t of tags.values()) t.remove(); tags.clear(); net.bodies.clear(); body.classList.remove('room', 'counting'); hud.goal.style.opacity = 0; audio.pause(false); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
+  function refuse(why) { leaveRoom(); together(); $('tNote').textContent = why; }
+  function heard(t, d) {
+    const m = net.match;
+    if (t === 'msg') m.hear(d.from, d.m);
+    else if (t === 'join') { net.tries = 0; m.joined(d.id); setTimeout(() => net.match === m && state === 'ride' && toast(nameOf(d.id) + ' is here', 0), 400); }
+    else if (t === 'leave') { m.parted(d.id); net.bodies.delete(d.id); const g = tags.get(d.id); if (g) { g.remove(); tags.delete(d.id); } }
+    else if (t === 'full') { if (net.quick && net.n < 30) enter(true, '', false, net.n + 1); else refuse('That room is full. Eight riders is the most a room holds.'); }
+    else if (t === 'lost') net.note = "Can't reach the meeting point yet. Still trying.";
+    else if (t === 'error') { if (net.quick && !m.round && !net.room.peers.size) refuse("Quick play isn't available right now. You can still ride with friends in a private room."); }
+    else if (t === 'found' || t === 'settled') net.note = '';
+    if (state === 'lobby') lobby(); if (state === 'over') ranks();
+  }
+  function happened(t, d) {
+    const m = net.match; if (!m) return;
+    if (t === 'round' && d) { // a new sea for everybody
+      begin(STORM, false, d.seed, m.spawn()); for (const id of m.lit.keys()) sim.lit.add(id); sim.survey(true); net.called = -1; net.bodies.clear(); fx.wash = 1.1; fx.wet = .8; toasts.textContent = ''; hud.shown = 0; if (state !== 'ride') { setState('ride'); document.activeElement?.blur(); hint(); } if (!d.warm) audio.hit({ type: 'count', last: true });
+      if (d.warm) toast('Warming up until someone joins', 0);
+    } else if (t === 'next') { if (state === 'lobby') lobby(); }
+    else if (t === 'lit' && sim.level.room) { const s = sim.light(d.id); if (s && !d.quiet) { const p = sim.lampPos(s); if (Math.hypot(p[0] - sim.x, p[2] - sim.z) < 700) handle({ type: 'lit', pos: p }); } }
+    else if (t === 'grab') sim.rush = sim.rush.filter(e => e.gold !== d);
+    else if (t === 'best') toast('Your best in the ring: ' + d.toLocaleString('en'), 0);
+    else if (t === 'won' && state === 'ride') { if (d.prize) sim.score += d.prize; toast(!d.id ? 'Nobody landed a trick' : d.id === net.room.me.id ? 'Best trick is yours' : nameOf(d.id) + ' took best trick', d.prize, d.prize ? 'big' : ''); }
+  }
+  // Runs every frame. Says whether the sea under us is the shared one.
+  function roomTick() {
+    const m = net.match; if (!m) return false; m.tick(); if (!net.match || net.match !== m) return false; if (state === 'ride' && m.over) podium(); if (state === 'over' || state === 'lobby') { if ((net.beat = (net.beat || 0) + 1) % 15 === 0) state === 'over' ? ranks() : lobby(); }
+    return state === 'ride' && !!m.round;
+  }
+  setInterval(() => { // what must go on when the tab is hidden, and a lonely rider's way back to where people arrive
+    const m = net.match; if (!m) return; if (document.hidden) { m.tick(); if (net.match === m && state === 'ride' && m.over) podium(); }
+    if (net.quick && net.n > 1 && !net.room.peers.size && m.round && m.round.warm && performance.now() - net.since > [25, 60, 120, 240][Math.min(3, net.tries || 0)] * 1000) { net.tries = (net.tries || 0) + 1; enter(true, '', false, 1); }
+  }, 1000);
+  // How far to move our sea so that it keeps up with everyone's. A long absence is skipped, not replayed.
+  function inStep(raw) { const gap = net.match.seaT - sim.t; if (Math.abs(gap) > .6) { sim.jump(net.match.seaT); fresh = true; return .001; } return clamp(raw + (gap - raw) * .08, .001, .1); }
+
+  const cloth = i => LIGHT[i].map(q => q * .72 + .006);
+  // the others, in our water
+  function pals(dt) {
+    const m = net.match, out = []; if (!m || state !== 'ride') return out;
+    for (const [id, g] of m.ghosts) {
+      const p = net.room.peers.get(id); if (!p || !g.at(sim.t, sim.sea)) { g.shown = false; continue; } const far = Math.hypot(g.x - sim.x, g.z - sim.z); g.far = far; let b = net.bodies.get(id); if (!b) net.bodies.set(id, b = body0());
+      const v = g.speed(), was = b.at, hop = was ? Math.hypot(g.x - was[0], g.y - was[1], g.z - was[2]) : 99; if (hop > 1.2 + v * dt * 1.6) b.off = hop < 9 ? V.add(b.off, V.sub(was, [g.x, g.y, g.z])) : [0, 0, 0]; b.at = [g.x, g.y, g.z]; g.shown = true;
+      if (far > 900) { b.pos = b.at; b.lampPos = null; continue; } const u = pose(dt, g, b, g.charge > 0 || g.grab, g.grab); u.uCloth = cloth(p.color); u.uLampI = .55 * (.35 + g.glow / 100 * .9 + g.flare * .7); out.push(u); if (far > 170) continue;
+      if (g.mode === 'ride') { const F = g.fwd(), q = Math.abs(g.turn), fast = ss(20, 46, v); for (let n = due('pal' + id, v * (1.5 + 3 * fast) + q * v * 12, dt); n--;) { const o = R(.2, 1), k = v * R(.15, .6), w = Math.random() < .25; puff(g.x + F[0] * R(-1.2, 0), g.y + .1, g.z + F[2] * R(-1.2, 0), F[0] * k + R(-2, 2), F[1] * k + (1 + q * 5 + fast * 3) * o, F[2] * k + R(-2, 2), w ? R(.1, .3) : R(.016, .045), w ? R(.8, 1.8) : 0, R(.35, 1), w ? mist : white, w ? R(.1, .28) : R(.45, 1), w ? MIST : DROP); } }
+      else if (g.mode === 'down') for (let n = due('pal' + id, 160, dt); n--;) puff(g.x + R(-2, 2), g.y + R(0, 1), g.z + R(-2, 2), R(-4, 4), R(2, 8), R(-4, 4), R(.02, .06), 0, R(.6, 1.4), white, R(.5, 1), DROP);
+    }
+    return out;
+  }
+  const ringNow = () => { const c = net.match && net.match.ring(); return c && !c.done && state === 'ride' ? c : null; };
+  function ringLights(put) { // lamps afloat around the ring, and a pillar of light over its middle
+    const c = ringNow(); if (!c || Math.hypot(c.x - sim.x, c.z - sim.z) > 1600) return; const hue = LIGHT[0], n = 44, on = c.open ? 1 : .45 + .35 * Math.sin(time * 5);
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + time * .03, x = c.x + Math.cos(a) * c.r, z = c.z + Math.sin(a) * c.r; put(x, sim.sea.under(x, z).y + 1.4, z, 3.2, hue, 1.3 * on, 1, 0); }
+    const y = sim.sea.under(c.x, c.z).y, big = 1 + Math.hypot(c.x - sim.x, c.z - sim.z) / 300; for (let i = 0; i < 14; i++) put(c.x, y + 6 + i * 7, c.z, 5 * big, hue, on * (1 - i / 15) * .8, 1, 0);
+  }
+
+  // clock, call, table, names
+  const tags = new Map(), secs = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0'); let slowHud = 1;
+  function roomHud(dt) {
+    if (!net.match.round) return; const m = net.match, c = ringNow(), me = net.room.me.id;
+    for (const [id, g] of m.ghosts) { let t = tags.get(id); if (!t) { t = document.createElement('div'); t.className = 'label'; $('tags').append(t); tags.set(id, t); } const p = net.room.peers.get(id), b = net.bodies.get(id); let on = !!(p && b && g.shown && g.far < 1400); if (on) { on = place(t, V.add(b.pos && g.far < 900 ? b.pos : [g.x, g.y, g.z], [0, 3.2 + g.far * .012, 0])); if (t.textContent !== p.name) t.textContent = p.name; t.style.setProperty('--c', COLORS[p.color]); } t.style.opacity = on ? 1 : 0; }
+    if (c) { const far = Math.hypot(c.x - sim.x, c.z - sim.z); point(hud.goal, [c.x, 22, c.z]); hud.goalD.textContent = far > c.r ? Math.round((far - c.r) / 10) * 10 + ' m' : ''; } hud.goal.style.opacity = c && Math.hypot(c.x - sim.x, c.z - sim.z) > c.r ? 1 : 0;
+    const wait = m.next ? m.next.start - m.now() : Infinity, tick = wait < 4 ? Math.ceil(wait) : m.left < 5 ? Math.ceil(m.left) : 0; if (tick !== net.count) { net.count = tick; if (tick > 0) audio.hit({ type: 'count' }); }
+    if ((slowHud += dt) < .2) return; slowHud = 0;
+    $('clock').textContent = m.round.warm ? (m.next ? 'Match starts in ' + Math.max(1, Math.ceil(wait)) : 'Warm-up') : secs(Math.ceil(m.left)); $('clock').classList.toggle('low', m.left < 30);
+    let h = '', p = ''; if (c) { h = c.name; p = !c.open ? `Opens in ${Math.ceil(c.wait)} s. ${c.how}.` : c.kind === 'beacon' ? (m.inside ? `${m.inside} inside, +${120 * m.inside} a second. ` : '') + `${Math.ceil(c.left)} s left` : c.kind === 'rush' ? `${sim.rush.length} left, ${Math.ceil(c.left)} s` : (m.bests.has(me) ? `Your best ${m.bests.get(me).toLocaleString('en')}. ` : c.how + '. ') + `${Math.ceil(c.left)} s left`; if (net.called !== c.n) { net.called = c.n; audio.hit({ type: 'call' }); } }
+    $('callN').textContent = h; $('callT').textContent = p; $('call').classList.toggle('on', !!c); $('call').classList.toggle('open', !!(c && c.open)); rows($('board'), m.table());
+  }
+  // Exactly where p is, or not at all.
+  function place(el, p) { const c = cam.now, d = V.sub(p, c.pos), z = V.dot(d, c.f); if (z < 1) return false; const k = 1 / Math.tan(c.fov / 2), x = V.dot(d, c.r) * k * innerHeight / innerWidth / z, y = V.dot(d, c.u) * k / z; if (Math.abs(x) > 1 || Math.abs(y) > 1) return false; el.style.transform = `translate(${(x * .5 + .5) * innerWidth}px,${(.5 - y * .5) * innerHeight}px) translate(-50%,-100%)`; return true; }
+  function rows(ul, T, big) { // one line for each rider, only touched where something changed
+    while (ul.children.length > T.length) ul.lastChild.remove(); while (ul.children.length < T.length) { const li = document.createElement('li'); li.innerHTML = '<i></i><span></span><b></b>'; ul.append(li); }
+    T.forEach((q, i) => { const li = ul.children[i], [dot, n, s] = li.children, name = q.me ? (big ? q.name + ' (you)' : 'You') : q.name, sc = q.score === undefined ? '' : q.score.toLocaleString('en'); dot.style.background = COLORS[q.color]; if (n.textContent !== name) n.textContent = name; if (s.textContent !== sc) s.textContent = sc; li.className = (q.me ? 'me' : '') + (q.away ? ' away' : ''); });
+  }
+
+  // ---------- room screens ----------
+  function together(invite) { bank(); paused = false; body.classList.remove('paused'); audio.pause(false); net.code = invite || ''; setState('together'); if (!sim.level.room) { begin(STORM, true); fx.wash = .5; } $('tH').textContent = invite ? "You're invited to ride" : 'Ride together'; $('tNote').textContent = !NET.relay && !NET.ice && !invite ? 'Quick play is closed for now. Private rooms are open.' : ''; $('quick').hidden = !!invite; $('make').hidden = !!invite; $('join').hidden = !invite; $('ipQuick').hidden = !!invite; $('quick').disabled = !NET.relay && !NET.ice; $(invite ? 'join' : $('quick').disabled ? 'make' : 'quick').focus({ preventScroll: true }); }
+  const leaderName = () => { const h = net.match.host; return h ? h.id === net.room.me.id ? 'you' : h.name : ''; };
+  function lobby() {
+    const m = net.match, r = net.room; if (!m) return; const lead = m.leads, wait = m.next ? Math.max(1, Math.ceil(m.next.start - m.now())) : 0; $('lH').textContent = net.quick ? 'Finding riders' : 'Your room'; $('share').hidden = $('crew').hidden = net.quick; if (!net.quick) { const u = location.href.split('#')[0] + '#ride=' + net.code; if ($('link').value !== u) $('link').value = u; rows($('crew'), r.crew().map(q => ({ ...q, me: q.id === r.me.id })), true); }
+    $('start').hidden = net.quick || !lead || !!wait; $('lNote').textContent = net.note || (wait ? `Starting in ${wait}` : net.quick ? 'You ride as soon as the room answers.' : !r.me.joined ? (performance.now() - net.since > 9000 ? 'Nobody is here yet. Keep this open, and you join as soon as someone arrives.' : 'Looking for the others.') : lead ? (r.peers.size ? 'Start when everyone is here. Friends can still join later.' : 'Send the link to your friends. Seven can join you.') : `Waiting for ${leaderName()} to start.`);
+  }
+  function podium() { const m = net.match; m.finish(sim.score); m.mine.score = Math.round(sim.score); paused = false; body.classList.remove('paused'); setState('over'); $('why').textContent = "Time's up"; $('back').textContent = 'Leave'; $('sum').innerHTML = tally(sim.stats); $('overMarks').innerHTML = ''; bot = new Bot(5); audio.hit({ type: 'goal' }); ranks(); net.endAt = performance.now(); $('why').focus({ preventScroll: true }); } // not a button: a thumb is probably still on Space
+  function ranks() {
+    const m = net.match; if (!m) return; const T = m.table(), i = T.findIndex(q => q.me), wait = m.next ? Math.max(0, Math.ceil(m.next.start - m.now())) : 0; $('final').textContent = T[i].score.toLocaleString('en');
+    $('bestline').textContent = T.length < 2 ? 'You rode alone this time' : i === 0 ? 'You won' : ['', 'Second', 'Third'][i] ? `${['', 'Second', 'Third'][i]} of ${T.length}` : `${i + 1}th of ${T.length}`; rows($('ranks'), T, true); $('again').hidden = net.quick || !m.leads || !!m.next; $('nextline').textContent = wait ? `Next match in ${wait} s` : net.quick ? '' : m.leads ? '' : `Waiting for ${leaderName()} to start the next one.`;
+  }
+  const FULL = document.documentElement, canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled), isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  function fullscreen() { if (!canFull) return; const p = isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (FULL.requestFullscreen || FULL.webkitRequestFullscreen).call(FULL); if (p && p.catch) p.catch(() => {}); }
+  function wireRoom() {
+    $('name').value = store.get('name', '') || someName(Math.random); $('togetherBtn').onclick = () => together(); $('quick').onclick = () => { net.tries = 0; enter(true); }; $('make').onclick = () => { const c = newCode(); store.set('made', c); enter(false, c, true); }; $('join').onclick = () => enter(false, net.code, net.code === store.get('made', '')); $('start').onclick = () => net.match && net.match.start(); $('tBack').onclick = $('lBack').onclick = menu; $('leave').onclick = menu; $('map').onclick = e => { bigMap(!mapBig); e.currentTarget.blur(); };
+    $('copy').onclick = async () => { const f = $('link'); try { await navigator.clipboard.writeText(f.value); } catch { f.select(); document.execCommand('copy'); } $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1600); };
+    for (const b of document.querySelectorAll('.full')) { b.hidden = !canFull; b.onclick = () => { fullscreen(); b.blur(); }; } for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { for (const b of document.querySelectorAll('.full')) b.textContent = isFull() ? 'Exit full screen' : 'Full screen'; });
+    const invited = () => { const c = (location.hash.match(/^#ride=(.+)$/) || [])[1]; if (c && okCode(c) && !(net.room && net.code === c)) { leaveRoom(); history.replaceState(null, '', '#ride=' + c); together(c); } }; addEventListener('hashchange', invited); invited(); addEventListener('pagehide', leaveRoom);
+  }
+
+  // Distant lightning, as a slow bloom rather than a strobe, and its thunder after it. None for those who asked for less motion.
+  function weather(dt) {
+    if (!look.storm) { fx.flash = 0; return; } fx.bolt -= dt; if (fx.bolt < 0) { fx.bolt = R(11, 26); fx.lit = calm ? 0 : R(.25, .55); fx.boom = R(1.2, 3); } fx.flash += ((fx.lit || 0) - fx.flash) * Math.min(1, dt * 14); fx.lit = Math.max(0, (fx.lit || 0) - dt * 1.1);
+    if (fx.boom > 0 && (fx.boom -= dt) <= 0 && state === 'ride') audio.hit({ type: 'thunder', power: R(.5, 1) });
   }
 
   // ---------- loop ----------
@@ -343,42 +487,45 @@
   function frame(now) {
     requestAnimationFrame(frame);
     const raw = Math.min(.05, (now - last) / 1000); last = now; gfx.resize(); beat += (raw - beat) * .12;
-    if (!paused) advance(Math.abs(raw - beat) < .004 ? beat : raw, true);
+    if (!paused || net.match) advance(Math.abs(raw - beat) < .004 ? beat : raw, true);
     if (raw > .0215) { slowT += raw; fastT = 0; } else { fastT += raw; slowT = Math.max(0, slowT - raw * .5); } // trade resolution for frame rate
     if (slowT > 1.2 && gfx.scale > .55) { gfx.scale *= .86; slowT = 0; } else if (fastT > 12 && gfx.scale < 1 && raw < .0125) { gfx.scale = Math.min(1, gfx.scale * 1.1); fastT = 0; }
   }
   function advance(raw, render) {
     slow += (((sim.mode === 'air' && sim.airT > .5 && Math.abs(sim.vy) < 6) ? .78 : 1) - slow) * Math.min(1, raw * 5);
-    const dt = raw * slow, n = Math.max(1, Math.ceil(dt * 120)); time += dt;
+    const live = roomTick(raw); // true while we ride a sea that others are riding too: its clock is not ours to slow down
+    if (live) slow = 1; const dt = live ? inStep(raw) : raw * slow, n = Math.max(1, Math.ceil(dt * 120)); time += dt;
     lastInput = bot ? null : readInput();
-    for (let i = 0; i < n; i++) { const inp = bot ? bot.input(sim) : lastInput; if (bot) lastInput = inp; sim.step(dt / n, inp); if (sim.events.length) for (const e of sim.events.splice(0)) handle(e); }
+    for (let i = 0; i < n; i++) { const inp = bot ? bot.input(sim) : lastInput; if (bot) lastInput = inp; sim.step(dt / n, inp); if (sim.events.length) for (const e of sim.events.splice(0)) { handle(e); if (live) net.match.did(e, sim); } }
+    if (live) net.match.play(sim, dt); weather(raw);
     density = .45 + .55 * gfx.scale; for (const q of rings) if (q.t >= 0) { q.t += dt; if (q.t > 2.6) q.t = -1; } spray(dt);
     fx.wet *= Math.exp(-raw * .75); fx.wash = Math.max(0, fx.wash - raw * (sim.mode === 'down' ? .25 : 1.5)); fx.fade = Math.min(1, fx.fade + raw * 1.2);
     const near = sim.surf.peel ? ss(45, -5, sim.surf.w) * (.35 + .65 * ss(2, 8, sim.surf.h)) : 0, spd = clamp(sim.speed() / 48, 0, 1);
-    audio.update({ speed: spd, near, tube: sim.inTube ? 1 : 0, air: sim.mode === 'air' ? 1 : 0, carve: Math.abs(sim.turn), level: state === 'ride' ? clamp(.2 + spd * .4 + near * .15 + sim.mult / 16 + (look.day ? 0 : sel * .08), 0, 1) : .2 });
+    audio.update({ speed: spd, near, tube: sim.inTube ? 1 : 0, air: sim.mode === 'air' ? 1 : 0, carve: Math.abs(sim.turn), level: state === 'ride' ? clamp(.2 + spd * .4 + near * .15 + sim.mult / 16 + (look.storm ? .2 : look.day ? 0 : sel * .08), 0, 1) : .2 });
     if (state === 'ride') drawHud(raw);
     if (render) draw(dt);
   }
   function ringData() { rings.forEach((q, i) => { ringU[i * 4] = q.x; ringU[i * 4 + 1] = q.m; ringU[i * 4 + 2] = q.t; ringU[i * 4 + 3] = q.p; }); return ringU; }
   function draw(dt) {
-    const rider = pose(dt), c = camera(dt), l = look, k = l.c, here = [sim.x, sim.surf.m - sim.drift];
+    const rider = pose(dt, sim, who, keys.c, lastInput.charge), c = camera(dt), l = look, fl = 1 + fx.flash, k = fx.flash > .01 ? { ...l.c, zen: V.mul(l.c.zen, fl * fl), mid: V.mul(l.c.mid, fl * fl), hor: V.mul(l.c.hor, fl), moonCol: V.mul(l.c.moonCol, fl) } : l.c, riders = [rider, ...pals(dt)], here = [sim.x, sim.surf.m - sim.drift];
+    if (net.room && sim.level.room) rider.uCloth = cloth(net.room.me.color);
     const jump = fresh || Math.hypot(here[0] - prev[0], here[1] - prev[1]) > 5, on = sim.mode === 'ride' && !jump, seg = jump ? [...here, ...here] : [...prev, ...here]; prev = here; fresh = sim.mode !== 'ride';
     gfx.draw({
-      env: { uTime: time, uSeaT: sim.sea.t, uMoon: l.moonDir, uMoonCol: k.moonCol, uMoonSize: l.size, uZen: k.zen, uMid: k.mid, uHor: k.hor, uDeep: k.deep, uScat: k.scat, uGlow: k.glow, uLamp: k.lamp, uDay: l.day || 0, uLampI: (l.day ? .2 : 1) * (.35 + sim.glow / 100 * .9 + sim.flare * .7) * (1 + .06 * Math.sin(time * 13) * Math.sin(time * 7.3)) * (sim.mode === 'down' ? .3 : 1) },
-      cam: c, sea: sim.sea, rider, rocks: layRocks(), sprites: fillSprites(),
-      ocean: { uRider: [sim.x, sim.mode === 'air' ? -50 : sim.y, sim.z], uLampPos: who.lampPos, uRough: (look.day ? .50 : .75) + sim.sea.chop * .35, uDrift: sim.drift, uWakeC: here, uFlare: sim.flare, uFocus: [who.pos[0], who.pos[1] + .9, who.pos[2]], uCut: cam.cut, uRing: ringData(), uStk: stk, uStkY: stkY }, dust: l.day ? 0 : state === 'menu' ? .8 : 1,
+      env: { uTime: time, uSeaT: sim.sea.t, uMoon: l.moonDir, uMoonCol: k.moonCol, uMoonSize: l.size, uZen: k.zen, uMid: k.mid, uHor: k.hor, uDeep: k.deep, uScat: k.scat, uGlow: k.glow, uLamp: k.lamp, uDay: l.day || 0, uStorm: l.storm || 0, uLampI: (l.storm ? .55 : l.day ? .2 : 1) * (.35 + sim.glow / 100 * .9 + sim.flare * .7) * (1 + .06 * Math.sin(time * 13) * Math.sin(time * 7.3)) * (sim.mode === 'down' ? .3 : 1) },
+      cam: c, sea: sim.sea, riders, rocks: layRocks(), sprites: fillSprites(),
+      ocean: { uRider: [sim.x, sim.mode === 'air' ? -50 : sim.y, sim.z], uLampPos: who.lampPos, uRough: (look.day && !look.storm ? .50 : .75) + sim.sea.chop * .35, uDrift: sim.drift, uWakeC: here, uFlare: sim.flare, uFocus: [who.pos[0], who.pos[1] + .9, who.pos[2]], uCut: cam.cut, uRing: ringData(), uStk: stk, uStkY: stkY }, dust: l.day ? 0 : state === 'menu' ? .8 : 1, rain: l.storm ? 1 - cam.tube : 0,
       wake: dt > 0 ? { uDt: dt, uSeg: seg, uPower: on ? Math.min(1, .55 + Math.abs(sim.turn) * .4) : 0, uGlowP: on ? 1 : 0 } : null,
       post: { uWet: fx.wet, uWash: Math.min(1.2, fx.wash), uWashCol: V.mul(mist, l.day ? 1 : state === 'menu' ? .8 : 1.7), uRush: fx.rush, uSat: l.sat, uFade: fx.fade, uShadow: k.shadow, uKnee: l.day ? [1.3, 4] : [.55, 1.5], uBloomK: l.day ? .22 : .58, uRayK: l.day ? .10 : .42, uVig: l.day ? .35 : .80 },
     });
   }
 
   // ---------- wire up ----------
-  $('levels').innerHTML = LEVELS.map((l, i) => `<li><button id="l${i}" type="button"><span class="nm">${l.name}</span><span class="nt">${l.note}</span><span class="pips"></span><span class="best"></span></button></li>`).join('');
-  LEVELS.forEach((l, i) => { const b = $('l' + i); b.onclick = () => ride(i); b.onpointerenter = e => e.pointerType === 'mouse' && choose(i); b.onfocus = () => state === 'menu' && choose(i); });
-  $('go').onclick = () => ride(sel); $('again').onclick = () => ride(sel); $('back').onclick = menu; $('resume').onclick = () => pause(false); $('restart').onclick = () => { audio.pause(false); ride(sel); }; $('quit').onclick = () => { audio.pause(false); menu(); };
+  $('levels').innerHTML = SEAS.map((l, i) => `<li><button id="l${i}" type="button"><span class="nm">${l.name}</span><span class="nt">${l.note}</span><span class="pips"></span><span class="best"></span></button></li>`).join('');
+  SEAS.forEach((l, i) => { const b = $('l' + i); b.onclick = () => ride(i); b.onpointerenter = e => e.pointerType === 'mouse' && choose(i); b.onfocus = () => state === 'menu' && choose(i); });
+  $('go').onclick = () => ride(sel); $('again').onclick = () => net.match ? net.match.start() : ride(sel); $('back').onclick = menu; $('resume').onclick = () => pause(false); $('restart').onclick = () => { audio.pause(false); ride(sel); }; $('quit').onclick = () => { audio.pause(false); menu(); };
   $('end').onclick = finish; $('mute').onclick = () => setMute(!audio.muted); $('pauseBtn').onclick = () => pause(true);
-  setMute(store.get('mute', false)); begin(clamp(sel, 0, LEVELS.length - 1), true); setState('menu'); paint();
+  setMute(store.get('mute', false)); begin(sel, true); setState('menu'); paint(); wireRoom();
   addEventListener('pagehide', bank);
-  window.TIDELAMP = { get sim() { return sim; }, ride, menu, advance, gfx, fx, cam, who, setBot: b => { bot = b; }, freeze: () => { paused = true; }, Bot };
+  window.TIDELAMP = { get sim() { return sim; }, ride, menu, advance, gfx, fx, cam, who, net, enter, setBot: b => { bot = b; }, freeze: () => { paused = true; }, Bot };
   requestAnimationFrame(t => { last = t; frame(t); });
 })();

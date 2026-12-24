@@ -7,7 +7,7 @@ precision highp float; precision highp int; precision highp sampler2D;
 `;
   const COMMON = `
 uniform vec3 uCam, uMoon, uMoonCol, uZen, uMid, uHor, uDeep, uScat, uGlow, uLamp;
-uniform float uTime, uMoonSize, uLampI, uDay; // uDay: 0 the night seas, 1 daylight, where uMoon is the sun
+uniform float uTime, uMoonSize, uLampI, uDay, uStorm; // uDay: 0 the night seas, 1 daylight, where uMoon is the sun; uStorm: daylight under a storm
 uniform sampler2D uNoise;
 float ss(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -71,7 +71,17 @@ in vec2 vUv; out vec4 o;
 uniform mat4 uInvVP; uniform sampler2D uMoonTex;
 float cl(vec2 p){return texture(uNoise,p*vec2(.021,.05)+vec2(uTime*.0009,0.)).r*.60+texture(uNoise,p*vec2(.07,.16)-vec2(uTime*.0014,0.)).b*.27+texture(uNoise,p*vec2(.23,.46)+.3).r*.13;}
 float cumulus(vec2 p){return texture(uNoise,p*.052+uTime*.0011).r*.52+texture(uNoise,p*.137+uTime*.0016+.3).r*.26+texture(uNoise,p*.36+.7).r*.14+texture(uNoise,p*.93+.1).r*.08;}
+// A lid of torn cloud driven downwind, dark in its bellies, with a cold gleam low down where it ends.
+vec3 stormSky(vec3 d){
+  vec3 c=skyBase(d); if(d.y<=0.) return c; vec2 p=d.xz/(d.y+.16)*1.5, w=vec2(uTime*.010,uTime*.022);
+  float a=texture(uNoise,p*.034+w*.5).r, b=texture(uNoise,p*vec2(.10,.075)+w+a*.12).r, f=texture(uNoise,p*vec2(.31,.22)+w*1.9+.3).b, n=a*.52+b*.32+f*.16;
+  vec3 cc=mix(uZen*.55,uMid*1.25+uHor*.10,ss(.36,.66,n)); cc*=.82+.36*ss(.40,.60,texture(uNoise,p*.21-w).r);
+  c=mix(c,cc,ss(.02,.22,d.y)*.94); float gap=ss(.60,.72,n)*ss(.05,.25,d.y); c=mix(c,uHor*1.1,gap*.45);
+  c+=uHor*exp(-d.y*17.)*.30+uMoonCol*pow(max(dot(d,uMoon),0.),7.)*.20;
+  float az=atan(d.x,d.z), veil=texture(uNoise,vec2(az*.9+d.y*.25,.2+uTime*.003)).r; return mix(c,uMid*.9,ss(.50,.66,veil)*ss(.30,.03,d.y)*.55); // rain standing under it
+}
 vec3 daySky(vec3 d){
+  if(uStorm>.5) return stormSky(d);
   vec3 c=skyBase(d); float md=acos(clamp(dot(d,uMoon),-1.,1.)), mm=max(dot(d,uMoon),0.);
   c+=uMoonCol*(ss(uMoonSize,uMoonSize*.7,md)*14.+.55*exp(-md*18.)+.16*exp(-md*4.));
   if(d.y>0.){ // fair-weather cumulus: white where the sun reaches, blue-grey underneath
@@ -153,10 +163,13 @@ vec3 seabed(vec2 b){
   float a=texture(uNoise,b*.093+vec2(uTime*.017,uTime*.010)).r, c=texture(uNoise,b*.104-vec2(uTime*.014,uTime*.018)+.37).r;
   return mix(sand,rock,reef*.88)*(.74+.85*exp(-abs(a-c)*17.)*exp(-length(b-vec2(uCam.x,uCam.z+uDrift))*.012));
 }
+float roofed(float ph,float s){return ss(1.6,2.,ph)*ss(9.,10.,s)*ss(14.2,13.4,s);}
 // What the eye meets inside clear water. Every metre takes the red first, then the green.
 vec3 clearWater(vec3 V,vec3 N,vec3 n,float s,float h,float back){
   const vec3 ab=vec3(.165,.030,.0175); vec3 T=refract(-V,normalize(mix(N,n,.6)),.75);
   float len=(max(vP.y,-2.)+7.)/max(-T.y,.10); vec2 b=vP.xz+T.xz*min(len,90.); b.y+=uDrift;
+  if(uStorm>.5){ // deep, stirred water: no bed to see, but light still comes green through a standing wave
+    float th=h*mix(.10,1.25,s>7.?ss(7.2,13.6,s):ss(6.8,2.5,s)); vec3 dp=uDeep*(.9+.5*N.y)+uScat*.10, gl=exp(-ab*th*1.25)*(uScat*(.44+1.3*back)+uHor*.13)+uDeep*.75; return mix(dp,gl,ss(1.5,6.,h)*ss(-.65,-.12,T.y)*.92); }
   vec3 tr=exp(-ab*len), down=seabed(b)*uMoonCol*tr+mix(uScat,uDeep,1.-exp(-len*.030))*(1.-tr.g);
   // looking into a standing wave there is no bottom, only the light that comes through it
   float thick=h*mix(.09,1.55,s>7.?ss(7.2,13.6,s):ss(6.8,2.5,s)); vec3 glass=exp(-ab*thick*1.35)*(uHor*.27+uMid*.22+uMoonCol*(.10+.75*back))+uDeep*.55;
@@ -198,7 +211,9 @@ void main(){
   F=max(F,ss(1.0,1.75,ph)*exp(-pow((s-7.05)/.62,2.))*(.70+.22*patch_));                 // the lip itself
   F=max(F,ss(1.85,2.1,ph)*exp(-pow((s-14.6)/.42,2.))*(.62+.34*patch_));                  // where it lands
   F=max(F,vE.x*ss(-10.,-50.,w)*(ss(13.6,14.6,s)*ss(16.,14.9,s)*.30+ss(4.8,3.6,s)*ss(.2,2.4,s)*.24)*(.55+.9*patch_)*(1.-.45*uDay));
-  F=max(F,face*ss(.95,1.7,ph)*.36*patch_*(1.-hollow)*(1.-.6*uDay)); F=max(F,ss(.66,.90,big)*.20*(1.-face)*(1.-uDay)); F=max(F,wk.r*.96); F=max(F,min(ring,1.)*.80);
+  F=max(F,face*ss(.95,1.7,ph)*.36*patch_*(1.-hollow)*(1.-.6*uDay)); F=max(F,ss(.66,.90,big)*.20*(1.-face)*(1.-uDay));
+  if(uStorm>.5) F=max(F,ss(.52,.86,texture(uNoise,m*vec2(.085,.0125)+vec2(0.,uTime*.004)).r*.7+texture(uNoise,m*vec2(.31,.040)).b*.36)*(.44+.26*big)*(1.-hollow)*(1.-roofed(ph,s))); /* foam drawn out in lines by the wind */
+  F=max(F,wk.r*.96); F=max(F,min(ring,1.)*.80);
   vec3 glowAdd=vec3(0.), warm=vec3(0.);
   for(int i=0;i<8;i++){ vec4 k=uStk[i]; if(k.z<=0.) continue; vec2 q=vP.xz-k.xy; float d=length(q)-k.z; if(d>120.) continue;
     float lap=.5+.5*sin(uTime*1.6+k.x+atan(q.y,q.x)*3.); F=max(F,ss(6.5+2.5*lap,.0,d)*.86); glowAdd+=uGlow*exp(-max(d,0.)*.30)*.16;
@@ -239,10 +254,10 @@ void main(){
 
   // lantern light
   vec3 lp=uLampPos-vP; float ld=length(lp); lp/=ld; float ll=uLampI*(1.+uFlare*.6)/(1.+ld*ld*(.10-.02*uFlare));
-  if(uDay<.5) col+=uLamp*ll*(mix(.012+.07*max(dot(n,lp),0.),.05+.62*max(dot(nf,lp),0.)*(.4+.6*H),foam)+pow(max(dot(n,normalize(V+lp)),0.),170.)*1.7)+warm*(.25+.75*foam+.2*up);
+  if(uDay<.5||uStorm>.5) col+=uLamp*ll*(mix(.012+.07*max(dot(n,lp),0.),.05+.62*max(dot(nf,lp),0.)*(.4+.6*H),foam)+pow(max(dot(n,normalize(V+lp)),0.),170.)*1.7)+warm*(.25+.75*foam+.2*up);
   float rd=length((vP-uRider)*vec3(1.,1.,1.)); col*=1.-.45*exp(-rd*rd*1.6);
 
-  float fog=1.-exp((-dist*dist*.0000012-dist*.00060)*(1.-.62*uDay)); fog=max(fog,ss(120.,700.,dist)*.22*(1.-uDay)*texture(uNoise,m*.0021+uTime*.002).r);
+  float fog=1.-exp((-dist*dist*.0000012-dist*.00060)*(1.-.62*uDay+.50*uStorm)); fog=max(fog,ss(120.,700.,dist)*.22*(1.-uDay)*texture(uNoise,m*.0021+uTime*.002).r);
   o=vec4(mix(col,skyBase(normalize(vec3(-V.x,.012,-V.z))),fog),cov);
 }`;
 
@@ -286,7 +301,7 @@ void main(){
   float barn=ss(.55,.85,texture(uNoise,uv*.33).g*.6+g*.5)*ss(6.5,.0,vP.y); c+=uGlow*(barn*.40+exp(-max(vP.y,0.)*.7)*.16)+uGlow*top*ss(.5,.8,g)*.05;
   c+=uLamp*vK.x*a*(4.6*exp(-vH.z*.22)*(.35+.65*top)+.9*exp(-vH.z*.05));
   if(vK.y>.5){ float bev=ss(.7,1.,e); c=vec3(.030,.028,.045)*(.6+uMoonCol*nl*3.)+uMoonCol*bev*.10+uLamp*(.04+.75*vK.x)*(.15+.85*ss(.4,-.6,n.y)); }
-  float fog=1.-exp((-dist*dist*.0000012-dist*.0009)*(1.-.62*uDay));
+  float fog=1.-exp((-dist*dist*.0000012-dist*.0009)*(1.-.62*uDay+.35*uStorm));
   o=vec4(mix(c,skyBase(normalize(vec3(-V.x,.02,-V.z))),fog),1.);
 }`;
 
@@ -296,7 +311,7 @@ layout(location=0) in vec3 aP; uniform mat4 uVP; uniform vec3 uPos; uniform floa
 void main(){vW=uPos+aP*uBox; gl_Position=uVP*vec4(vW,1.);}`;
   const RIDER_FS = HEAD + COMMON + `
 in vec3 vW; out vec4 o;
-uniform mat4 uVP; uniform vec3 uPos; uniform mat3 uRot; uniform float uBox,uScale,uPix,uFlare; uniform vec3 J[22];
+uniform mat4 uVP; uniform vec3 uPos; uniform mat3 uRot; uniform vec3 uCloth; uniform float uBox,uScale,uPix,uFlare; uniform vec3 J[22];
 float cap(vec3 p,vec3 a,vec3 b,float r1,float r2){vec3 q=p-a,d=b-a;float t=clamp(dot(q,d)/dot(d,d),0.,1.);return length(q-d*t)-mix(r1,r2,t);}
 float rib(vec3 p,vec3 a,vec3 b,float w1,float w2){vec3 d=b-a,q=p-a;float l=length(d);d/=l;float t=clamp(dot(q,d)/l,0.,1.);q-=d*t*l;vec3 r=vec3(.22,.95,.2),W=normalize(r-d*dot(r,d));float u=dot(q,W);return (length(vec2(max(abs(u)-mix(w1,w2,t),0.),length(q-W*u)))-.013)*.85;}
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
@@ -355,7 +370,7 @@ void main(){
     float w=outline(p.x), ed=abs(p.z)/w, deck=ss(-.2,.3,n.y); a=mix(vec3(.62,.58,.50),vec3(.040,.050,.115)*(1.+.5*texture(uNoise,vec2(p.x*.25,p.z*2.2)).r),deck*ss(.93,.88,ed)); sp=.9;
     float pin=ss(.055,.02,abs(ed-.80))*step(abs(p.x+.03),.90), mid=ss(.012,.005,abs(p.z))*step(-.62,p.x)*step(p.x,.42);
     vec2 c=p.xz-vec2(.60,0.); float cres=ss(.006,-.006,length(c)-.095)*ss(-.006,.006,length(c-vec2(.045,0.))-.080);
-    if(uDay>.5) a=mix(vec3(.66,.72,.72),vec3(.015,.075,.13),deck*max(max(pin,mid),cres)); // a white board with painted lines, where the night seas have light
+    if(uDay>.5) a=mix(vec3(.66,.72,.72),mix(vec3(.015,.075,.13),uCloth,uStorm),deck*max(max(pin,mid),cres)); // a white board with painted lines, where the night seas have light
     add+=uGlow*deck*(pin*1.15+mid*.45+cres*1.6); if(n.y<0.) add+=uGlow*(.16+.5*ss(.4,1.,ed)); }
   else if(k<1.5){ float wv=texture(uNoise,vec2(p.x+p.z,p.y)*1.6).b; a=mix(vec3(.050,.066,.150),vec3(.085,.105,.215),wv); glo=.55; float hem=length(p-J[16]); }
   else if(k<2.5) a=vec3(.045,.042,.062);
@@ -364,7 +379,7 @@ void main(){
   else if(k<5.5) a=vec3(.006,.006,.012);
   else if(k<6.5) a=vec3(.20,.115,.075);
   else { a=vec3(.16,.115,.065); sp=1.2; }
-  if(uDay>.5){ if(k>.5&&k<1.5) a=mix(vec3(.030,.040,.058),vec3(.055,.068,.090),a.b*4.); if(k>3.5&&k<4.5) a=vec3(.62,.040,.018); glo*=.12; } // cloth, not lamplight
+  if(uDay>.5){ if(k>.5&&k<1.5) a=mix(vec3(.030,.040,.058),vec3(.055,.068,.090),a.b*4.); if(k>3.5&&k<4.5) a=uCloth; glo*=.12; } // cloth, not lamplight
   vec3 amb=mix(uDeep*1.2+uGlow*.05+uMid*.22,uMid*1.0+uHor*.30,.5+.5*dot(n,U))*ao;
   vec3 c=a*(amb*1.15+uMoonCol*nl*1.75);
   c+=(uMoonCol*.75+uHor*.35)*rim*(.10+.90*max(dot(rd,L),0.))*(k>4.5&&k<5.5?.04:uDay>.5&&k>3.5&&k<4.5?.05:.75)*ao;
@@ -424,10 +439,13 @@ void main(){
 }`;
   // Fine glowing dust fixed in the air around the lens. At speed it draws itself into streaks.
   const DUST_VS = HEAD + `
-layout(location=0) in vec2 aP; uniform mat4 uVP; uniform vec3 uRight,uUp,uCam,uCamV,uGlow,uLamp; uniform float uTime,uDust; out vec2 vQ; flat out vec4 vC;
+layout(location=0) in vec2 aP; uniform mat4 uVP; uniform vec3 uRight,uUp,uCam,uCamV,uGlow,uLamp; uniform float uTime,uDust,uRain; out vec2 vQ; flat out vec4 vC;
 float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
 void main(){
   float i=float(gl_InstanceID); vec3 h=vec3(h1(i+.13),h1(i+7.7),h1(i+19.1)), B=vec3(52.,1.,52.); vQ=aP;
+  if(uRain>0.){ // rain: the same box of points, falling hard and slanting downwind, seen as a shutter would
+    vec3 S=vec3(34.,22.,34.), v=vec3(-5.,-24.-6.*h.x,11.), q=(fract(h+(v*uTime-uCam)/S)-.5)*S, c=uCam+q, u=(v-uCamV)*.016; float d=length(q), l=min(length(u),1.4); u*=l/max(length(u),1e-4);
+    vec3 s=normalize(cross(u,q))*(.0035+.0011*d); vC=vec4(vec3(.62,.74,.80),uRain*clamp((d-1.)/3.,0.,1.)*clamp((17.-d)/7.,0.,1.)*(.25+.35*h.z)); gl_Position=uVP*vec4(c+s*aP.x+u*aP.y,1.); return; }
   vec3 p; p.xz=uCam.xz+(fract(h.xz-uCam.xz/B.xz+vec2(sin(uTime*.2+i),cos(uTime*.17+i))*.012)-.5)*B.xz; p.y=max(uCam.y-7.,0.)+h.y*13.+sin(uTime*.6+i)*.4;
   float d=length(p-uCam), f=clamp((d-.8)/3.,0.,1.)*clamp((26.-d)/9.,0.,1.); vec3 r=-uCamV*.014; vec2 a=vec2(dot(r,uRight),dot(r,uUp)); float l=length(a); vec2 ax=l>1e-4?a/l:vec2(0,1);
   float sz=.018+.026*h.x*h.x; vec2 q=ax*aP.y*(sz+min(l,1.1))+vec2(-ax.y,ax.x)*aP.x*sz; vC=vec4(mix(uGlow,uLamp,step(.72,h.z)),f*uDust*(.45+.55*sin(uTime*(1.+h.y*2.)+i))*(.9-.45*min(l,1.)));

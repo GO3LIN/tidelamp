@@ -1,0 +1,9 @@
+{
+  // The relay, not the game, despite the name: the TURN secrets are stored under it
+  "name": "surfgameclone",
+  "main": "relay.js",
+  "compatibility_date": "2026-12-01",
+  "vars": { "ORIGINS": "https://go3lin.github.io" },
+  // ten passes a minute for one address
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 10, "period": 60 } }]
+}

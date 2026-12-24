@@ -9,6 +9,7 @@
     { bpm: 88, root: 47, scale: [0, 2, 3, 5, 7, 8, 10], roots: [0, 5, 2, 6], pad: 'sawtooth' },
     { bpm: 102, root: 45, scale: [0, 1, 3, 5, 7, 8, 10], roots: [0, 1, 4, 3], pad: 'sawtooth' },
     { bpm: 74, root: 48, scale: [0, 2, 4, 5, 7, 9, 11], roots: [0, 3, 5, 4], pad: 'triangle' },
+    { bpm: 112, root: 45, scale: [0, 2, 3, 5, 7, 8, 10], roots: [0, 5, 3, 6], pad: 'sawtooth' },
   ];
 
   class Audio {
@@ -84,6 +85,9 @@
         case 'trick': if (e.pts > 400) [0, 4].forEach((d, i) => this.voice('triangle', this.note(d + 14), t + i * 0.09, 0.006, 0.8, 0.06, this.fx)); break;
         case 'fall': this.hiss(t, 'lowpass', 3000, 160, 1.1, 0.9); { const o = this.voice('sawtooth', this.note(4), t, 0.02, 1.2, 0.07, this.fx, 900); o.frequency.exponentialRampToValueAtTime(this.note(-3), t + 1); } break;
         case 'bump': this.hiss(t, 'lowpass', 1400, 160, 0.4, 0.7); break;
+        case 'thunder': this.hiss(t, 'lowpass', 420, 60, 3.4, 0.5 * e.power, 0.5); this.hiss(t + 0.35, 'lowpass', 240, 50, 2.6, 0.35 * e.power, 0.5); break;
+        case 'count': this.voice('sine', this.note(e.last ? 14 : 7), t, 0.004, e.last ? 0.9 : 0.25, 0.14, this.fx); break;
+        case 'call': [7, 11, 14].forEach((d, i) => this.voice('triangle', this.note(d), t + i * 0.11, 0.008, 0.9, 0.10, this.fx)); break;
         case 'lit': case 'goal': [0, 2, 4, 7, 9].forEach((d, i) => this.voice('sine', this.note(d + 7), t + i * 0.06, 0.01, 1.2, 0.09, this.fx)); break;
       }
     }

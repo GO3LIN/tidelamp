@@ -243,7 +243,7 @@
     clearWake() { const gl = this.gl; for (const w of this.wake) { gl.bindFramebuffer(gl.FRAMEBUFFER, w.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } }
     tri(P, dst, ...u) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); gl.viewport(0, 0, dst ? dst.w : this.w, dst ? dst.h : this.h); this.use(P, ...u); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
-    draw(f) { // f: env, cam, sea, rider, rocks n, sprites n, wake seg, post
+    draw(f) { // f: env, cam, sea, riders, rocks n, sprites n, wake seg, post
       const gl = this.gl, P = this.p, WW = 160; this.frame++;
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       if (f.wake) { const [a, b] = this.wake; this.tri(P.wake, b, { uPrev: a.t, uW: WW }, f.wake); this.wake = [b, a]; }
@@ -253,9 +253,9 @@
       this.use(P.ocean, base, { uProf: this.prof, uDetail: this.detail, uFoam: this.foam, uChop: f.sea.chop, uB: f.sea.B, uLX: LX, uWake: this.wake[0].t, uWakeW: WW }, f.ocean);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); this.rows(f.sea, c); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       if (f.rocks) { this.use(P.rock, base); gl.bindVertexArray(this.rVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.rBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.rData, 0, f.rocks * 8); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.rV, f.rocks); }
-      if (f.rider) {
+      if (f.riders) {
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-        this.use(P.rider, base, f.rider, { uFlare: f.ocean.uFlare, uPix: 2 * Math.tan(c.fov / 2) / this.h * 1.2 }); gl.bindVertexArray(this.bVao); gl.drawArrays(gl.TRIANGLES, 0, 36);
+        gl.bindVertexArray(this.bVao); for (const r of f.riders) { this.use(P.rider, base, r, { uPix: 2 * Math.tan(c.fov / 2) / this.h * 1.2 }); gl.drawArrays(gl.TRIANGLES, 0, 36); }
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.CULL_FACE);
       }
       this.use(P.sky, base, { uInvVP: M.inv(vp), uMoonTex: this.moon }); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -268,7 +268,7 @@
       const air = { uRight: c.r, uUp: c.u, uCamV: c.v, uDepth: this.dt, uNow: f.env.uTime };
       this.use(P.sprite, base, air); gl.bindVertexArray(this.ring.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, NPART);
       if (f.sprites) { gl.bindBuffer(gl.ARRAY_BUFFER, this.hand.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.hand.data, 0, f.sprites * FP); gl.bindVertexArray(this.hand.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.sprites); }
-      this.use(P.dust, base, air, { uDust: f.dust }); gl.bindVertexArray(this.dVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 900); gl.disable(gl.BLEND);
+      this.use(P.dust, base, air, { uDust: f.dust, uRain: f.rain || 0 }); gl.bindVertexArray(this.dVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.rain ? 2200 : 900); gl.disable(gl.BLEND);
       gl.depthMask(true); let src = this.hdr; const B = this.bloom;
       B.forEach((b, i) => { this.tri(P.down, b, { uTex: src.t, uPx: [1 / src.w, 1 / src.h], uFirst: i ? 0 : 1, uKnee: f.post.uKnee }); src = b; });
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
