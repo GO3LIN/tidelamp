@@ -8,6 +8,7 @@
     { bpm: 78, root: 50, scale: [0, 2, 3, 5, 7, 9, 10], roots: [0, 3, 5, 2], pad: 'triangle' },
     { bpm: 88, root: 47, scale: [0, 2, 3, 5, 7, 8, 10], roots: [0, 5, 2, 6], pad: 'sawtooth' },
     { bpm: 102, root: 45, scale: [0, 1, 3, 5, 7, 8, 10], roots: [0, 1, 4, 3], pad: 'sawtooth' },
+    { bpm: 74, root: 48, scale: [0, 2, 4, 5, 7, 9, 11], roots: [0, 3, 5, 4], pad: 'triangle' },
   ];
 
   class Audio {

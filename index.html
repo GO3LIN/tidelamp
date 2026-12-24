@@ -47,7 +47,7 @@ kbd{display:inline-block;font:inherit;font-size:.86em;font-weight:700;line-heigh
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 1px 10px rgba(5,6,20,.7)}
 body[data-state=ride] #hud{opacity:1}body.paused #hud{opacity:.25}
 #hud>*{position:absolute}
-#hud:before{content:"";position:absolute;inset:0;background:radial-gradient(44vmax 26vmax at 0 100%,rgba(5,7,22,.62),transparent),radial-gradient(34vmax 20vmax at 100% 100%,rgba(5,7,22,.55),transparent),radial-gradient(46vmax 24vmax at 0 0,rgba(5,7,22,.5),transparent),radial-gradient(22vmax 14vmax at 100% 0,rgba(5,7,22,.45),transparent)}
+#hud:before{content:"";opacity:var(--shade,1);position:absolute;inset:0;background:radial-gradient(44vmax 26vmax at 0 100%,rgba(5,7,22,.62),transparent),radial-gradient(34vmax 20vmax at 100% 100%,rgba(5,7,22,.55),transparent),radial-gradient(46vmax 24vmax at 0 0,rgba(5,7,22,.5),transparent),radial-gradient(22vmax 14vmax at 100% 0,rgba(5,7,22,.45),transparent)}
 .pts{left:var(--pad);top:calc(var(--pad)*.7);display:flex;align-items:baseline;gap:14px;font-variant-numeric:tabular-nums}
 #score{font-size:clamp(34px,4.6vw,60px);font-weight:600;line-height:1;letter-spacing:-.025em}
 #mult{position:relative;font-size:clamp(22px,2.4vw,32px);font-weight:700;color:var(--glow);transition:opacity .3s}
@@ -76,7 +76,10 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
 #final{font-size:clamp(58px,10vw,132px);font-weight:600;line-height:.92;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 #sum{display:flex;gap:14px 38px;flex-wrap:wrap}#sum b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}#sum span{font-size:15px}
 .row{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+.day #hud,.day .link{text-shadow:0 0 2px rgba(3,20,38,.95),0 0 5px rgba(3,20,38,.75),0 1px 12px rgba(3,20,38,.6)}.day #seekD{background:rgba(3,20,38,.62);padding:1px 7px;border-radius:4px}.day #seek:before{box-shadow:0 0 0 2px rgba(3,20,38,.6),inset 0 0 0 1px rgba(3,20,38,.6)}
+@media (max-height:800px){#levels button{padding-top:7px;padding-bottom:7px}.tag{margin-top:10px}}
 @media (max-height:640px){#mark{width:min(300px,50vw)}.keys,.tag{display:none}#levels button{padding-top:7px;padding-bottom:7px}#gauge{width:42px;height:90px}.lit{left:calc(var(--pad) + 56px)}}
+@media (max-height:430px){#levels button{padding-top:3px;padding-bottom:3px}.nm{font-size:20px}.nt{font-size:13px}}
 @media (max-width:640px){#hint{top:19%;width:84vw}#mark{width:62vw}.top{gap:12px}#menu{background:linear-gradient(rgba(5,7,22,.55),rgba(5,7,22,.45) 70%,rgba(5,7,22,.7))}.keys{display:none}.foot{gap:18px 28px}}
 @media (prefers-reduced-motion:reduce){#mark .flame,#mark path:not(.flame),#mult.up,#gauge.fed,#gauge.fed .halo{animation:none}.toast{animation-name:fade}@keyframes fade{0%,100%{opacity:0}10%,80%{opacity:1}}}
 </style>
@@ -139,11 +142,11 @@ h2{font-size:clamp(20px,2.2vw,28px);font-weight:600}
   <p id="failWhy"></p><p>Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.</p>
 </section>
 
-<script src="js/wave.js?v=4"></script>
-<script src="js/sim.js?v=4"></script>
-<script src="js/shaders.js?v=4"></script>
-<script src="js/gfx.js?v=4"></script>
-<script src="js/audio.js?v=4"></script>
-<script src="js/main.js?v=4"></script>
+<script src="js/wave.js?v=5"></script>
+<script src="js/sim.js?v=5"></script>
+<script src="js/shaders.js?v=5"></script>
+<script src="js/gfx.js?v=5"></script>
+<script src="js/audio.js?v=5"></script>
+<script src="js/main.js?v=5"></script>
 </body>
 </html>

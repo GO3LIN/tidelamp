@@ -11,6 +11,8 @@
     { zen: '#080d30', mid: '#2b3a80', hor: '#d97f78', moonCol: '#fff0d8', deep: '#051d38', scat: '#1fb39c', glow: '#5dffd0', lamp: '#ffb04a', size: 0.105, moon: [0.86, 0.20, -0.36], sat: 1.06, shadow: '#070b1c', css: ['#ffd9a8', '#5dffd0'] },
     { zen: '#07091f', mid: '#34256b', hor: '#a764b4', moonCol: '#e6e4ff', deep: '#12174a', scat: '#7a62f2', glow: '#ffb45e', lamp: '#ffa23c', size: 0.085, moon: [0.90, 0.27, -0.20], sat: 1.05, shadow: '#0a0718', css: ['#e6dcff', '#ffb45e'] },
     { zen: '#09040f', mid: '#3a1030', hor: '#c9503a', moonCol: '#ffa070', deep: '#1a0b26', scat: '#b02c5c', glow: '#ff8a5e', lamp: '#ffd27a', size: 0.17, moon: [0.88, 0.23, -0.30], sat: 0.98, shadow: '#10050d', css: ['#ffdccb', '#ffd676'] },
+    // broad daylight: the moon is the sun here, and nothing glows but the lamp
+    { day: 1, zen: '#0f5c9e', mid: '#55a5d9', hor: '#cce4ee', moonCol: '#fffaf0', deep: '#04395e', scat: '#22b3b8', glow: '#000000', lamp: '#ffb04a', size: 0.022, moon: [0.50, 0.60, -0.62], sat: 1.04, shadow: '#03101a', css: ['#ffffff', '#ffe04d'], shade: .75 },
   ].map(l => ({ ...l, moonDir: V.norm(l.moon), c: Object.fromEntries(['zen', 'mid', 'hor', 'moonCol', 'deep', 'scat', 'glow', 'lamp', 'shadow'].map(k => [k, lin(l[k])])) }));
 
   let gfx; try { gfx = new Gfx($('view')); } catch (e) { $('fail').hidden = false; $('failWhy').textContent = e.message; body.dataset.state = 'fail'; console.error(e); return; }
@@ -44,7 +46,7 @@
       if (e.code === 'KeyR' && !paused) ride(sel);
     } else if (state === 'menu') {
       const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.code];
-      if (d) { e.preventDefault(); choose((sel + d + 3) % 3, true); }
+      if (d) { e.preventDefault(); choose((sel + d + LEVELS.length) % LEVELS.length, true); }
     } else if (state === 'over') { if (e.code === 'KeyR') ride(sel); if (e.code === 'Escape') menu(); }
   });
   addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
@@ -62,7 +64,7 @@
 
   // ---------- spray ----------
   const R = (a, b) => a + Math.random() * (b - a), MIST = 0, MOTE = 1, EMBER = 2, DROP = 3, FLECK = 4, SPARK = 5, RISE = 6;
-  let mist = [1, 1, 1], white = [1, 1, 1], density = 1;
+  let mist = [1, 1, 1], white = [1, 1, 1], gleam = white, density = 1; // gleam: the drops that glow, where the sea does
   const puff = (x, y, z, vx, vy, vz, size, grow, life, c, a, type) => gfx.emit(x, y, z, time, vx, vy, vz, life, size, grow, type || 0, c, a);
   const owed = {}; const due = (k, rate, dt) => { owed[k] = (owed[k] || 0) + rate * dt * density; const n = owed[k] | 0; owed[k] -= n; return n; };
   const rings = [0, 1, 2, 3].map(() => ({ x: 0, m: 0, t: -1, p: 0 })); let ringAt = 0;
@@ -109,19 +111,19 @@
       for (let n = due('rail', v * (1.1 + 2 * fast) + q * v * 7, dt); n--;) { const o = R(.2, 1), t = throwIt(o, q * 7 * o + R(-1.5, 1.5), (1.3 + q * 4 + fast * 3) * o, v * R(.1, .45), R(-1.2, -.2)); puff(...t, R(.10, .30), R(.8, 2.1), R(.45, 1.15), mist, R(.10, .30) * (.45 + q * .7 + fast * .3)); }
       for (let n = due('mote', 12 + q * 46, dt); n--;) puff(x, sim.y + .1, sim.z, F[0] * v * .4 + R(-2, 2), F[1] * v * .4 + R(1, 5), F[2] * v * .4 + R(-2, 2), R(.05, .11), 0, R(.5, 1.2), look.c.glow, R(.6, 1.5), MOTE);
     } else if (sim.mode === 'air') { // water still running off the board
-      const p = who.pos; for (let n = due('drip', 130 * Math.max(0, 1.1 - sim.airT), dt); n--;) puff(p[0] + R(-.8, .8), p[1] - .05, p[2] + R(-.8, .8), sim.vx * .8 + R(-1, 1), sim.vy * .6 + R(-1.5, .5), sim.vz * .8 + R(-1, 1), R(.014, .04), 0, R(.4, 1), Math.random() < .3 ? look.c.glow : white, R(.5, 1), DROP);
+      const p = who.pos; for (let n = due('drip', 130 * Math.max(0, 1.1 - sim.airT), dt); n--;) puff(p[0] + R(-.8, .8), p[1] - .05, p[2] + R(-.8, .8), sim.vx * .8 + R(-1, 1), sim.vy * .6 + R(-1.5, .5), sim.vz * .8 + R(-1, 1), R(.014, .04), 0, R(.4, 1), Math.random() < .3 ? gleam : white, R(.5, 1), DROP);
     } else for (let n = due('tumble', 260, dt); n--;) { const k = Math.random() < .5; puff(x + R(-2, 2), sim.y + R(0, 1), sim.z + R(-2, 2), R(-4, 4), R(2, 8), R(-4, 4), k ? R(.5, 1.2) : R(.02, .06), k ? R(1.5, 3) : 0, R(.6, 1.5), k ? mist : white, k ? R(.15, .35) : R(.5, 1), k ? MIST : DROP); }
     if (sim.flare > .1 && who.lampPos) { const p = who.lampPos, F = sim.mode === 'air' ? [sim.vx, sim.vy, sim.vz] : V.mul(sim.fwd(), sim.v); // the lamp streams like a comet
       for (let n = due('flare', 170 * sim.flare, dt); n--;) puff(p[0] + R(-.08, .08), p[1] + R(-.1, .1), p[2] + R(-.08, .08), F[0] * R(.10, .50) + R(-1.8, 1.8), F[1] * .5 + R(-.4, 2.6), F[2] * R(.10, .50) + R(-1.8, 1.8), R(.014, .036), 0, R(.3, .9), look.c.lamp, R(.6, 1.5), SPARK);
       for (let n = due('glowtrail', 26 * sim.flare, dt); n--;) puff(p[0], p[1], p[2], F[0] * .35 + R(-.5, .5), F[1] * .4 + R(0, 1), F[2] * .35 + R(-.5, .5), R(.12, .3), .3, R(.3, .7), look.c.lamp, R(.25, .55), MOTE); }
-    if (sim.inTube) for (let n = due('rain', 220, dt); n--;) { const px = x + R(-14, 14), f = sea.at(sim.k, px, R(8.2, 10)); if (f.ph < 1.5) continue; puff(px, f.y, f.z, R(-3, 3), R(-3, 0), R(-1, 1), R(.015, .04), 0, R(.4, 1), Math.random() < .4 ? look.c.glow : white, R(.5, 1), DROP); }
+    if (sim.inTube) for (let n = due('rain', 220, dt); n--;) { const px = x + R(-14, 14), f = sea.at(sim.k, px, R(8.2, 10)); if (f.ph < 1.5) continue; puff(px, f.y, f.z, R(-3, 3), R(-3, 0), R(-1, 1), R(.015, .04), 0, R(.4, 1), Math.random() < .4 ? gleam : white, R(.5, 1), DROP); }
     // lit stacks breathe embers; waves break against every foot
     for (const s of near8) {
       if (!s) continue; const z = s.zw - sim.drift;
       if (s.lit) for (let n = due('breath' + s.id, 9, dt); n--;) puff(s.x + R(-1.2, 1.2), s.h + R(1.5, 3), z + R(-1.2, 1.2), R(-1.4, 1.4), R(.4, 2.2), R(-1.4, 1.4), R(.10, .26), 0, R(3, 7), look.c.lamp, R(.8, 1.7), RISE);
       if (Math.hypot(s.x - x, z - sim.z) < 170) for (let n = due('foot' + s.id, 26, dt); n--;) { const a = R(-1.9, 1.9) - Math.PI / 2, X = s.x + Math.cos(a) * s.r, Z = z + Math.sin(a) * s.r, y = sea.under(X, Z).y, m = Math.random() < .4; puff(X, y + .2, Z, Math.cos(a) * R(0, 3), R(2, 9), Math.sin(a) * R(0, 3), m ? R(.4, 1) : R(.02, .06), m ? R(1, 2.2) : 0, R(.6, 1.5), m ? mist : white, m ? R(.08, .22) : R(.5, 1), m ? MIST : DROP); }
     }
-    leap(dt);
+    if (!look.day) leap(dt);
   }
   // Glowfish: small schools that break the surface alongside and arc back in.
   const fish = { t: 3, n: 0, x: 0, z: 0, a: 0 };
@@ -139,7 +141,7 @@
     const beam = (x, y, z, a, far) => { put(x, y, z, 1, look.c.lamp, .30 * ss(1100, 700, far), 8, 0); const o = (n - 1) * 16; s[o + 4] = Math.cos(a) * 190; s[o + 5] = -Math.min(14, y * .45); s[o + 6] = Math.sin(a) * 190; };
     for (const q of sim.stacks) {
       const y = q.h + 2.1, z = q.zw - sim.drift, far = Math.hypot(q.x - sim.x, z - sim.z); if (far > 1500) continue; const big = 1 + far / 260, fl = 1 + .14 * Math.sin(time * 9 + q.x) * Math.sin(time * 5.3);
-      if (q.lit) { put(q.x, y, z, 7.5 * big, look.c.lamp, 1.15 * fl, 1, 0); put(q.x, y, z, 1.5 * big, FIRE, 3 * fl, 1, 0); if (far < 1100) { const a = time * .45 + q.x; beam(q.x, y, z, a, far); beam(q.x, y, z, a + Math.PI, far); } } else put(q.x, y, z, 1.9 * big, look.c.glow, .30 + .55 * Math.pow(.5 + .5 * Math.sin(time * 2.2 + q.x), 3), 1, 0);
+      if (q.lit) { put(q.x, y, z, 7.5 * big, look.c.lamp, 1.15 * fl, 1, 0); put(q.x, y, z, 1.5 * big, FIRE, 3 * fl, 1, 0); if (far < 1100 && !look.day) { const a = time * .45 + q.x; beam(q.x, y, z, a, far); beam(q.x, y, z, a + Math.PI, far); } } else put(q.x, y, z, 1.9 * big, look.c.glow, .30 + .55 * Math.pow(.5 + .5 * Math.sin(time * 2.2 + q.x), 3), 1, 0);
     }
     if (sim.flare > .02 && who.lampPos) put(who.lampPos[0], who.lampPos[1], who.lampPos[2], 1.1 + sim.flare * 1.1, look.c.lamp, sim.flare * .62, 1, 0);
     for (const e of sim.embers) { const far = Math.hypot(e.x - sim.x, e.k * 2 * sim.sea.B - sim.z), a = ss(330, 230, far); if (a < .01) continue; const p = sim.emberPos(e); put(p[0], p[1], p[2], 1.5, look.c.lamp, a * (.9 + .1 * Math.sin(time * 5 + e.seed)), EMBER, e.seed); }
@@ -289,8 +291,10 @@
   function begin(i, auto) {
     sel = i; look = LOOKS[i]; sim = new Sim(i); bot = auto ? new Bot(Date.now() & 1023) : null; gfx.clearParticles(); fish.n = 0; for (const q of rings) q.t = -1; who.scarf = who.lamp = null; who.off = [0, 0, 0]; for (const k in keys) keys[k] = false;
     const c = look.c; mist = [0, 1, 2].map(k => c.mid[k] * .52 + c.hor[k] * .15 + c.moonCol[k] * .24); white = [0, 1, 2].map(k => c.mid[k] * .35 + c.hor[k] * .15 + c.moonCol[k] * .62);
+    if (look.day) { mist = [0, 1, 2].map(k => c.hor[k] * .74 + c.scat[k] * .16); white = [.84, .97, 1.02]; }
+    gleam = look.day ? white : c.glow;
     gfx.clearWake(); cam.fy = sim.y; cam.yaw = sim.a; cam.tube = cam.air = 0; cam.fix = [0, 0, 0]; fresh = true; camera(0, true);
-    document.documentElement.style.setProperty('--ink', look.css[0]); document.documentElement.style.setProperty('--glow', look.css[1]);
+    document.documentElement.style.setProperty('--ink', look.css[0]); document.documentElement.style.setProperty('--glow', look.css[1]); document.documentElement.style.setProperty('--shade', look.shade || 1); document.documentElement.classList.toggle('day', !!look.day);
   }
   function ride(i) { bank(); audio.start(); audio.song(i); begin(i, false); store.set('level', i); before = marksOf(LEVELS[i]); bestBefore = store.get('sea.best.' + LEVELS[i].id, 0); fx.wash = 1.1; fx.wet = .8; paused = false; body.classList.remove('paused'); toasts.textContent = ''; setState('ride'); document.activeElement?.blur(); hint(); }
   function menu() { bank(); setState('menu'); paused = false; body.classList.remove('paused'); begin(sel, true); fx.wash = 1; paint(); $('l' + sel).focus({ preventScroll: true }); }
@@ -351,7 +355,7 @@
     density = .45 + .55 * gfx.scale; for (const q of rings) if (q.t >= 0) { q.t += dt; if (q.t > 2.6) q.t = -1; } spray(dt);
     fx.wet *= Math.exp(-raw * .75); fx.wash = Math.max(0, fx.wash - raw * (sim.mode === 'down' ? .25 : 1.5)); fx.fade = Math.min(1, fx.fade + raw * 1.2);
     const near = sim.surf.peel ? ss(45, -5, sim.surf.w) * (.35 + .65 * ss(2, 8, sim.surf.h)) : 0, spd = clamp(sim.speed() / 48, 0, 1);
-    audio.update({ speed: spd, near, tube: sim.inTube ? 1 : 0, air: sim.mode === 'air' ? 1 : 0, carve: Math.abs(sim.turn), level: state === 'ride' ? clamp(.2 + spd * .4 + near * .15 + sim.mult / 16 + sel * .08, 0, 1) : .2 });
+    audio.update({ speed: spd, near, tube: sim.inTube ? 1 : 0, air: sim.mode === 'air' ? 1 : 0, carve: Math.abs(sim.turn), level: state === 'ride' ? clamp(.2 + spd * .4 + near * .15 + sim.mult / 16 + (look.day ? 0 : sel * .08), 0, 1) : .2 });
     if (state === 'ride') drawHud(raw);
     if (render) draw(dt);
   }
@@ -360,11 +364,11 @@
     const rider = pose(dt), c = camera(dt), l = look, k = l.c, here = [sim.x, sim.surf.m - sim.drift];
     const jump = fresh || Math.hypot(here[0] - prev[0], here[1] - prev[1]) > 5, on = sim.mode === 'ride' && !jump, seg = jump ? [...here, ...here] : [...prev, ...here]; prev = here; fresh = sim.mode !== 'ride';
     gfx.draw({
-      env: { uTime: time, uSeaT: sim.sea.t, uMoon: l.moonDir, uMoonCol: k.moonCol, uMoonSize: l.size, uZen: k.zen, uMid: k.mid, uHor: k.hor, uDeep: k.deep, uScat: k.scat, uGlow: k.glow, uLamp: k.lamp, uLampI: (.35 + sim.glow / 100 * .9 + sim.flare * .7) * (1 + .06 * Math.sin(time * 13) * Math.sin(time * 7.3)) * (sim.mode === 'down' ? .3 : 1) },
+      env: { uTime: time, uSeaT: sim.sea.t, uMoon: l.moonDir, uMoonCol: k.moonCol, uMoonSize: l.size, uZen: k.zen, uMid: k.mid, uHor: k.hor, uDeep: k.deep, uScat: k.scat, uGlow: k.glow, uLamp: k.lamp, uDay: l.day || 0, uLampI: (l.day ? .2 : 1) * (.35 + sim.glow / 100 * .9 + sim.flare * .7) * (1 + .06 * Math.sin(time * 13) * Math.sin(time * 7.3)) * (sim.mode === 'down' ? .3 : 1) },
       cam: c, sea: sim.sea, rider, rocks: layRocks(), sprites: fillSprites(),
-      ocean: { uRider: [sim.x, sim.mode === 'air' ? -50 : sim.y, sim.z], uLampPos: who.lampPos, uRough: .75 + sim.sea.chop * .35, uDrift: sim.drift, uWakeC: here, uFlare: sim.flare, uFocus: [who.pos[0], who.pos[1] + .9, who.pos[2]], uCut: cam.cut, uRing: ringData(), uStk: stk, uStkY: stkY }, dust: state === 'menu' ? .8 : 1,
+      ocean: { uRider: [sim.x, sim.mode === 'air' ? -50 : sim.y, sim.z], uLampPos: who.lampPos, uRough: (look.day ? .50 : .75) + sim.sea.chop * .35, uDrift: sim.drift, uWakeC: here, uFlare: sim.flare, uFocus: [who.pos[0], who.pos[1] + .9, who.pos[2]], uCut: cam.cut, uRing: ringData(), uStk: stk, uStkY: stkY }, dust: l.day ? 0 : state === 'menu' ? .8 : 1,
       wake: dt > 0 ? { uDt: dt, uSeg: seg, uPower: on ? Math.min(1, .55 + Math.abs(sim.turn) * .4) : 0, uGlowP: on ? 1 : 0 } : null,
-      post: { uWet: fx.wet, uWash: Math.min(1.2, fx.wash), uWashCol: V.mul(mist, state === 'menu' ? .8 : 1.7), uRush: fx.rush, uSat: l.sat, uFade: fx.fade, uShadow: k.shadow },
+      post: { uWet: fx.wet, uWash: Math.min(1.2, fx.wash), uWashCol: V.mul(mist, l.day ? 1 : state === 'menu' ? .8 : 1.7), uRush: fx.rush, uSat: l.sat, uFade: fx.fade, uShadow: k.shadow, uKnee: l.day ? [1.3, 4] : [.55, 1.5], uBloomK: l.day ? .22 : .58, uRayK: l.day ? .10 : .42, uVig: l.day ? .35 : .80 },
     });
   }
 
@@ -373,7 +377,7 @@
   LEVELS.forEach((l, i) => { const b = $('l' + i); b.onclick = () => ride(i); b.onpointerenter = e => e.pointerType === 'mouse' && choose(i); b.onfocus = () => state === 'menu' && choose(i); });
   $('go').onclick = () => ride(sel); $('again').onclick = () => ride(sel); $('back').onclick = menu; $('resume').onclick = () => pause(false); $('restart').onclick = () => { audio.pause(false); ride(sel); }; $('quit').onclick = () => { audio.pause(false); menu(); };
   $('end').onclick = finish; $('mute').onclick = () => setMute(!audio.muted); $('pauseBtn').onclick = () => pause(true);
-  setMute(store.get('mute', false)); begin(clamp(sel, 0, 2), true); setState('menu'); paint();
+  setMute(store.get('mute', false)); begin(clamp(sel, 0, LEVELS.length - 1), true); setState('menu'); paint();
   addEventListener('pagehide', bank);
   window.TIDELAMP = { get sim() { return sim; }, ride, menu, advance, gfx, fx, cam, who, setBot: b => { bot = b; }, freeze: () => { paused = true; }, Bot };
   requestAnimationFrame(t => { last = t; frame(t); });

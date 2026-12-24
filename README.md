@@ -21,10 +21,13 @@ Embers, tricks and tube time fill the lamp, and the harder the trick the more it
 completely. Waves change size every time they rise, and about one in ten is huge: bring speed or a full lamp to
 fly off the top. The bigger the wave, the longer its tube.
 
+Four seas: Glasswater, Stackyard and Moonpull by night, and Bluewater in plain daylight, with clear water over a
+reef and nothing but giants.
+
 ## Files
 
 - `js/wave.js` the sea: endless rows of waves whose peaks rise, break both ways and re-form. The physics and the vertex shader share it
-- `js/sim.js` riding, flight, scoring, sea stacks, the three seas (`LEVELS`) and the demo rider
+- `js/sim.js` riding, flight, scoring, sea stacks, the four seas (`LEVELS`) and the demo rider
 - `js/shaders.js` sky, water, foam, basalt, lamplighter, particles, post
 - `js/gfx.js` WebGL2 setup, generated textures, the GPU particle ring, levels of detail and frame order
 - `js/audio.js` surf, wind and generative music

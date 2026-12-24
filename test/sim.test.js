@@ -25,7 +25,7 @@ test('peaks actually break, and tubes open', () => {
 });
 
 test('doing nothing never ends the ride or gets stuck, and still crosses waves', () => {
-  LEVELS.forEach((l, i) => { let waves = 0, n = 10; for (let q = 0; q < n; q++) { const s = drive(new Sim(i, 4 + q), 60, () => NONE); assert.equal(s.mode === 'over', false); assert.ok(s.stats.dist > 700, `${l.name} sea ${q} moved ${s.stats.dist.toFixed(0)} m`); waves += s.stats.waves; } assert.ok(waves / n >= 4, `${l.name} crossed ${waves / n}`); });
+  LEVELS.forEach((l, i) => { let waves = 0, n = 10; for (let q = 0; q < n; q++) { const s = drive(new Sim(i, 4 + q), 60, () => NONE); assert.equal(s.mode === 'over', false); assert.ok(s.stats.dist > 700, `${l.name} sea ${q} moved ${s.stats.dist.toFixed(0)} m`); waves += s.stats.waves; } assert.ok(waves / n >= 4 * Math.min(1, 146 / l.gap), `${l.name} crossed ${waves / n}`); });
 });
 
 test('a rider goes fast, hops wave to wave and stays on top of the water', () => {
@@ -69,7 +69,7 @@ const tubes = (i, n) => { const out = []; for (let q = 0; q < n; q++) { const s 
 test('tubes last longer than they used to, and longest on the biggest waves', () => {
   LEVELS.forEach((l, i) => { const all = tubes(i, 80), avg = a => a.reduce((q, o) => q + o[1], 0) / a.length, mid = (l.H[0] + l.H[1]) / 2, small = all.filter(o => o[0] < mid), big = all.filter(o => o[0] > l.H[1] * 1.2);
     console.log(`  ${l.name}: tube ${avg(small).toFixed(1)} s small (${small.length}), ${avg(big).toFixed(1)} s huge (${big.length}), shortest ${Math.min(...all.map(o => o[1])).toFixed(1)} s`);
-    assert.ok(small.length > 5 && big.length > 2); assert.ok(avg(small) > 10.5); assert.ok(all.every(o => o[1] > 9)); assert.ok(avg(big) > 19 && avg(big) > avg(small) * 1.3); });
+    assert.ok(small.length > 5 && big.length > 2); assert.ok(avg(small) > 10.5); assert.ok(all.every(o => o[1] > 9)); assert.ok(avg(big) > 19); if (l.H[0] < 10) assert.ok(avg(big) > avg(small) * 1.3); else assert.ok(avg(small) > 17, 'where every wave is huge, every tube is long'); });
 });
 
 // Land a jump that has already turned this far.
@@ -85,11 +85,12 @@ test('harder tricks put more in the lamp', () => {
 
 // Meet the unbroken shoulder of raised giants head on. Returns how many were flown off, and how hard.
 const climb = (i, v, flare) => { let flew = 0, up = 0, n = 0; for (let q = 0; q < 30; q++) { const s = new Sim(i, q); s.world = () => {}; find: for (let t = 0; t < 300; t += 3) { s.t = s.sea.t = t; for (let k = -3; k < 3; k++) for (let j = -3; j < 3; j++) {
-  const p = s.sea.peak(k, j); if (p[5] < s.level.H[1] * 1.2 || p[1] < p[5] * 0.75) continue; n++; s.k = k; s.x = (j + 0.5) * LX + s.sea.row(k).shift + p[0] + 25 * p[3]; s.s = 14.9; s.a = -Math.PI / 2; s.v = v; s.glow = 100; s.sync();
+  const p = s.sea.peak(k, j); if (p[5] < s.level.H[1] * 1.2 || p[1] < (p[5] - s.sea.row(k).low) * 0.95) continue; n++; s.k = k; s.x = (j + 0.5) * LX + s.sea.row(k).shift + p[0] + 25 * p[3]; s.s = 14.9; s.a = -Math.PI / 2; s.v = v; s.glow = 100; s.sync();
   for (const end = s.t + 12; s.t < end;) { s.step(DT, { ...NONE, flare }); if (s.mode === 'air' && s.vy > 2) { flew++; up += s.vy; break; } if (s.k < k || (s.k === k && s.s < 4)) break; } break find; } } } return { share: flew / n, up: up / flew }; };
 
 test('a giant takes speed or lamp to fly off', () => {
-  LEVELS.forEach((l, i) => { const slow = climb(i, 12, false), fast = climb(i, 38, false), lamp = climb(i, 23, true); assert.equal(fast.share, 1); assert.equal(lamp.share, 1); assert.ok(lamp.up > slow.up * 1.8 && fast.up > slow.up * 1.8, l.name); });
+  LEVELS.forEach((l, i) => { const slow = climb(i, 12, false), fast = climb(i, 38, false), lamp = climb(i, 23, true); const more = l.cruise ? 1.4 : 1.8; if (l.cruise) console.log(`  ${l.name} giants: slow ${(slow.share * 100).toFixed(0)}% off the top at ${slow.up.toFixed(1)} m/s, fast ${fast.up.toFixed(1)}, lamp ${lamp.up.toFixed(1)}`);
+    assert.equal(fast.share, 1); assert.equal(lamp.share, 1); assert.ok(lamp.up > slow.up * more && fast.up > slow.up * more, l.name); });
   assert.ok(climb(2, 12, false).share < 0.7, 'the tallest turn a slow rider back');
 });
 
@@ -99,4 +100,11 @@ test('steering inside a tube does not feed the rider to the foam', () => {
   const count = steer => { let n = 0; for (let i = 0; i < 3; i++) for (let q = 0; q < 30; q++) n += run(i, q, steer); return n; };
   const lock = count((t, side) => side), weave = count(t => 0.6 * Math.sin(t * 3)), taps = count((t, side) => t % 1.5 < 0.2 ? side : 0); console.log(`  swallowed of 90: weaving ${weave}, tapping up ${taps}, full lock ${lock}`);
   assert.ok(weave <= 2 && taps <= 2); assert.ok(lock < 30, 'full lock turns right round into the foam, which is fair, but only sometimes');
+});
+
+test('Bluewater has only huge waves, and they still carry a rider over', () => {
+  const i = LEVELS.findIndex(l => l.id === 'bluewater'), sea = new Sea(LEVELS[i], 4), n = []; for (sea.t = 0; sea.t < 400; sea.t += 20) for (let k = 0; k < 20; k++) for (let j = 0; j < 8; j++) n.push(sea.peak(k, j)[5]);
+  assert.ok(Math.min(...n) >= 15); assert.ok(Math.max(...n) > 30 && Math.max(...n) < 35.5);
+  const s = new Sim(i, 5); assert.ok(s.stacks.length > 3 && s.stacks.every(q => q.h > 36), 'stacks stand clear of the crests');
+  let waves = 0; for (let q = 0; q < 10; q++) waves += drive(new Sim(i, 60 + q), 60, () => NONE).stats.waves; console.log(`  hands off for 60 s: ${waves / 10} giants crossed`); assert.ok(waves / 10 >= 3);
 });

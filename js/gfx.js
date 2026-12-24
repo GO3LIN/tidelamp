@@ -270,11 +270,11 @@
       if (f.sprites) { gl.bindBuffer(gl.ARRAY_BUFFER, this.hand.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.hand.data, 0, f.sprites * FP); gl.bindVertexArray(this.hand.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.sprites); }
       this.use(P.dust, base, air, { uDust: f.dust }); gl.bindVertexArray(this.dVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 900); gl.disable(gl.BLEND);
       gl.depthMask(true); let src = this.hdr; const B = this.bloom;
-      B.forEach((b, i) => { this.tri(P.down, b, { uTex: src.t, uPx: [1 / src.w, 1 / src.h], uFirst: i ? 0 : 1 }); src = b; });
+      B.forEach((b, i) => { this.tri(P.down, b, { uTex: src.t, uPx: [1 / src.w, 1 / src.h], uFirst: i ? 0 : 1, uKnee: f.post.uKnee }); src = b; });
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       for (let i = B.length - 1; i > 0; i--) this.tri(P.up, B[i - 1], { uTex: B[i].t, uPx: [1 / B[i].w, 1 / B[i].h], uK: 0.72 });
       gl.disable(gl.BLEND);
-      this.tri(P.post, null, { uTex: this.hdr.t, uBloom: B[0].t, uRays: this.rays.t, uRay: ray * .42, uPx: [1 / this.w, 1 / this.h], uSharp: 1.1 - this.scale * .55, uMoonCol: f.env.uMoonCol, uNoise: this.noise, uAspect: asp, uTime: f.env.uTime }, f.post);
+      this.tri(P.post, null, { uTex: this.hdr.t, uBloom: B[0].t, uRays: this.rays.t, uRay: ray * f.post.uRayK, uPx: [1 / this.w, 1 / this.h], uSharp: 1.1 - this.scale * .55, uMoonCol: f.env.uMoonCol, uNoise: this.noise, uAspect: asp, uTime: f.env.uTime }, f.post);
     }
   }
   Object.assign(root.TL, { Gfx, V, M });

@@ -10,6 +10,9 @@
       marks: [['lit', 15, 'Light 15 stacks'], ['airBest', 540, 'Land a 540'], ['tube', 4, '4 s in the tube']] },
     { id: 'moonpull', name: 'Moonpull', note: 'Eclipse. The whole sea stands up.', H: [7, 15], huge: 26, gap: 146, chop: 1.1, stacks: 0.5,
       marks: [['kmh', 170, 'Reach 170 km/h'], ['airBest', 900, 'Land a 900'], ['score', 100000, 'Score 100,000']] },
+    // broad daylight over a pale reef, and nothing small in it: rise lifts the stacks clear of the crests, cruise is the pace of a long swell
+    { id: 'bluewater', name: 'Bluewater', note: 'Daylight. Clear water, giants only.', H: [15, 25], huge: 32, gap: 210, chop: 0.45, stacks: 0.42, rise: 20, cruise: 30,
+      marks: [['lit', 5, 'Light 5 stacks'], ['tube', 15, '15 s in the tube'], ['score', 100000, 'Score 100,000']] },
   ];
 
   const PI = Math.PI, TAU = PI * 2;
@@ -78,7 +81,7 @@
       const climb = Math.sin(this.a) * f.ty, foam = f.ph > 2.3 && this.s < 14.5 && this.s > 3;
       // in a tube, barely outrun the break, least of all on a big wave: the wave decides how long it lasts.
       // It is speed along the wave that counts, so steering up or down the wall must not cost any.
-      const cruise = this.inTube ? (f.peel + Math.max(0.3, 0.84 - 0.28 * f.L)) / Math.max(0.5, Math.abs(Math.cos(this.a))) : foam ? 15 : inp.stall ? 7 : CRUISE;
+      const cruise = this.inTube ? (f.peel + Math.max(0.3, 0.84 - 0.28 * f.L)) / Math.max(0.5, Math.abs(Math.cos(this.a))) : foam ? 15 : inp.stall ? 7 : this.level.cruise || CRUISE;
       // the sea carries a rider up its usual waves; a giant has to be climbed on speed or lamp
       const push = climb > 0.15 && !this.inTube ? Math.pow(Math.min(1, this.level.H[1] / f.h), 3) : 1;
       let acc = -G * climb + (this.v < cruise ? (cruise - this.v) * 0.75 * push : -(this.v - cruise) * (inp.stall ? 1.1 : this.inTube ? 1.6 : foam ? 0.8 : 0.085));
@@ -198,7 +201,7 @@
       const S = this.seed, out = [];
       for (let i = cx - REACH; i <= cx + REACH; i++) for (let j = cz - REACH; j <= cz + REACH; j++) {
         if (hash(i, j, S + 31) > this.level.stacks || (i === 0 && j === 0)) continue;
-        const r = rng((hash(i, j, S + 32) * 1e9) | 0), x = (i + 0.2 + 0.6 * r()) * CELL, zw = (j + 0.2 + 0.6 * r()) * CELL, h = 18 + 44 * r() * r(), cols = [], rings = r() < 0.4 ? 3 : 2, rad = 1.9 + 1.1 * r(), lx = r() - 0.5, lz = r() - 0.5; let R = 0;
+        const r = rng((hash(i, j, S + 32) * 1e9) | 0), x = (i + 0.2 + 0.6 * r()) * CELL, zw = (j + 0.2 + 0.6 * r()) * CELL, h = 18 + (this.level.rise || 0) + 44 * r() * r(), cols = [], rings = r() < 0.4 ? 3 : 2, rad = 1.9 + 1.1 * r(), lx = r() - 0.5, lz = r() - 0.5; let R = 0;
         // columns packed edge to edge, tallest in the middle, falling away to one side
         for (let u = -rings; u <= rings; u++) for (let v = Math.max(-rings, -u - rings); v <= Math.min(rings, -u + rings); v++) {
           const cx = rad * 1.5 * u, cz = rad * 1.732 * (v + u / 2), d = Math.hypot(cx, cz), q = d / (rad * 1.732 * rings), hh = d < 0.1 ? h : h * clamp(1 - Math.pow(q, 1.3) * 0.72 + (cx * lx + cz * lz) / (rad * rings) * 0.30, 0.08, 0.94) * (0.74 + 0.34 * r());
